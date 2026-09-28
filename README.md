@@ -330,10 +330,11 @@ cd src\webui && npm run lint  # 前端 lint
 
 - 后端服务说明：`src/web/README.md`
 - 脚本与运维：`scripts/README.md`
-- 架构与重构计划：`docs/architecture/`（ARCHITECTURE_SUMMARY、SERVICE_BUS、REFACTOR_PLAN）
+- 架构说明：`docs/architecture/SERVICE_BUS.md`
 - 提交信息规范：`docs/development/commit-convention.md`
 - X 插件验证规范与加固计划：`docs/development/x-verification-rules.md`、`docs/development/x-hardening-plan.md`
-- 待办事项：`docs/development/TODO.md`、`TODO.md`
+- 待办事项：`TODO.md`
+- 计划/评估类文档不入库：放在工作路径（仓库上一级）的 `_work/docs/` 下
 
 ---
 
