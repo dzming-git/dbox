@@ -28,7 +28,15 @@ try:
 except Exception:
     pass
 
-DB_PATH = os.path.join('data', 'databases', 'dplayer.db')
+# 库在平台数据区（DBOX_DATA_DIR 可覆盖），不是仓库里的 data/databases。
+# 原先写的是相对路径 os.path.join('data', 'databases', 'dplayer.db')：从仓库根运行时它去
+# 源码树里找库（找不到就退 1），而 `.gitignore` 的 `data/` 把这个错误假设一起藏住了。
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
+from shared.data_paths import databases_dir
+
+# 库名也要对：video 相关表（videos / video_tags / …）现在在 dbox.db 里（43 张表），
+# dplayer.db 是历史遗留的空库（0 张表）——按旧名连上去只会「no such table: videos」。
+DB_PATH = os.path.join(databases_dir(), 'dbox.db')
 MAX_PROBE_BYTES = 32 * 1024 * 1024
 MAX_REASONABLE_SEC = 1000000  # ~11.5 天，超出视为异常
 
@@ -140,7 +148,12 @@ def main():
         sys.exit(1)
 
     conn = sqlite3.connect(DB_PATH)
-    rows = conn.execute("select id, local_path from videos where duration=1").fetchall()
+    # 磁盘路径已不在 videos 上（旧的 local_path 列不存在了）：由 resource_index.location 提供，
+    # 与 Video.local_path 属性（src/web/core/models.py）走同一套解析。
+    rows = conn.execute(
+        "select v.id, r.location from videos v "
+        "join resource_index r on r.id = v.resource_index_id "
+        "where v.duration = 1 and r.location is not null").fetchall()
 
     updated, skipped_missing, skipped_unparseable, skipped_same = 0, 0, 0, 0
     print(f'待修复记录: {len(rows)} 条')

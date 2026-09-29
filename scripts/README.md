@@ -114,6 +114,38 @@ python scripts/init_root.py
 python scripts/migrate_unify_index.py   # 迁移前建议先停掉 resourced 服务
 ```
 
+### `migrate_cache.py` — 旧缓存布局迁移（分区化）
+
+把历史缓存（X 的 `media_cache/lru`、pixiv 的 `img_cache` / `ugoira_cache`）迁到
+`shared/cache_store.py` 的分区布局。数据区取 `shared.data_paths.data_root()`
+（`DBOX_DATA_DIR` 可覆盖），不再兜底到源码树里的 `data/`。
+
+```bash
+python scripts/migrate_cache.py
+```
+
+### `migrate_operation_log_en.py` — 一次性迁移：operation.log 结构化字段中→英
+
+对齐新版 `audit.py` 的全英文格式（文件名/路径/异常等外部文本不改写），迁移前会备份为
+`operation.log.bak.<时间戳>`。日志目录取 `shared.data_paths.logs_dir()`。
+
+```bash
+python scripts/migrate_operation_log_en.py
+```
+
+### `fix_video_duration.py` — 一次性修复：duration=1 的错误视频时长
+
+背景：`src/web/main.py` 的 MP4 解析曾把 mvhd version 0 的字节偏移读错（从 20/24 读，实际应为
+12/16），一批视频被写成 `duration=1`。本脚本对 `duration=1` 且磁盘文件存在的记录重算时长并更新。
+库与路径已按现状对齐：库在平台数据区（`databases_dir()/dbox.db`），磁盘路径经
+`resource_index.location` 解析（`Video.local_path` 的同一套）。当前待修记录为 **0 条**——
+它是历史事故的修复工具，留作复发时可用。
+
+```bash
+python scripts/fix_video_duration.py --dry-run   # 预演，不写库
+python scripts/fix_video_duration.py             # 执行修复
+```
+
 ### `analyze_lib_dbs.py` — 库 DB 诊断（只读）
 列出每个库 DB 文件中的库记录与视频数量，帮助排查文件→库名映射问题。直接运行即可。
 
