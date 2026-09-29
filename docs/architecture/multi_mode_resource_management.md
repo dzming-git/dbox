@@ -1,6 +1,7 @@
 # 多模式资源管理系统（Multi-Mode Resource Management）
 
-> 状态：已评审，待实施
+> 状态：**已落地（框架侧）**。本文件是该设计的规范；2026-09-29 逐项与代码核对过，
+> 锚点见文末「实施状态」。原先写的「待实施」已过期——当时是评审口径，缺项只有 P3 的验收记录。
 > 目标：让外部下载脚本在入库时**自主选择资源归属的模式**（视频 / 漫画 / 图文 / 文本 / 动态），
 > 一套资源可同时出现在多个模式，也可只出现在某个组合模式（如"图文+视频一体的帖子"只在动态可见、不进视频列表）。
 > 设计原则：**最彻底、零技术债务、架构最合理、可平滑扩展文本等未来模式**。
@@ -97,11 +98,15 @@ class ResourceMode:
 
 ## 3. 入库管线（核心改动，解决用户场景）
 
-`src/web/script_engine/ingest.py` 的 `ingest_file` 升级为 **`ingest_asset`**，签名：
+**实际实现**（2026-09-29 按代码校准）：入口仍在 `src/web/backend/internal_ingest.py`，名字是
+`ingest_file`（本文原先写的 `ingest_asset` 与参数顺序都不符，以代码为准）：
+
 ```python
-def ingest_asset(app, library_id, path, kind,
-                 modes=('video',), collection_id=None, meta=None):
+def ingest_file(library_id, path, app, kind=None,
+                modes=('video',), collection_id=None, meta=None,
+                user_id=None, hidden=False):
 ```
+（插件侧经宿主包装调用，同名函数见 `src/extensions_host/ingest.py`、`platform_client.py`。）
 流程：
 1. 解析/创建 `ResourceIndex`（按内容指纹去重，见既有 `generate_hash`）。
 2. 将 `meta` 合并进 `ResourceIndex.meta`（标题、缩略图、时长等）。
@@ -179,31 +184,26 @@ yield {"type":"file","path":video_path,"target_modes":["dynamic"]}   # 只进动
 yield {"type":"file","path":img_folder,"target_modes":["dynamic"]}   # 图文一起进动态
 yield {"type":"file","path":solo_video,"target_modes":["video"]}     # 只进视频
 ```
-管理器在 `_reconcile` 中将 `target_modes` 透传给 `ingest_asset`。
+管理器在 `_reconcile` 中将 `target_modes` 透传给 `ingest_file`。
 
 ---
 
-## 8. 分阶段执行清单 & 验收
+## 8. 实施状态（2026-09-29 逐项与代码核对）
 
-**P1 后端地基**
-- [ ] models：ResourceMode 枚举、ResourceModeMembership、Collection、Text、`ResourceIndex.presentation()`
-- [ ] migrate 扩展（补 membership + meta 规整）
-- [ ] ingest_asset（modes 感知）
-- [ ] 资源池 / 合集 / 文本 API
-- [ ] Dynamic.to_dict 解析回退 presentation()
-- [ ] 启动验证 + 回归 `/api/videos`
+原先这里是一份未勾选的「P1/P2/P3 执行清单」，容易被读成「还没做」。按代码核对，P1/P2 已全部落地：
 
-**P2 脚本与前端**
-- [ ] manager 透传 target_modes；manifest 加 target_modes
-- [ ] types/api 新增
-- [ ] Home 动态 tab、Dynamics 引用选择器接资源池
-- [ ] Texts.vue + 文本 tab
-- [ ] AdminScripts 渲染 target_modes
+| 项 | 代码锚点 |
+|---|---|
+| 模式注册表 `ResourceMode` | `src/web/core/models.py` |
+| 归属表 `ResourceModeMembership`（含 `uq_res_mode` 唯一约束） | `src/web/core/models.py:251` |
+| 合集 `Collection` / 文本 `Text` | `src/web/core/models.py:282` / `:362` |
+| 成员回填（幂等迁移 + orphans 统计） | `src/web/backend/consistency.py`（`INSERT INTO resource_memberships`） |
+| 入库入口 modes 感知 | `src/web/backend/internal_ingest.py:101` `ingest_file(..., modes=...)` |
+| 资源池 / 归属设置 / 文本 / 模式列表 API | `src/web/backend/api/post_resource_api.py`（`/api/resource-index`、`/<id>/modes`、`/api/texts`、`/api/modes`） |
+| 合集 API | `src/web/backend/api/collection_set_api.py`（`/api/collections`） |
+| 前端资源 API / 文本视图 / 模式 tab | `src/webui/src/api/resource.ts`、`views/Texts.vue`、`views/TextDetail.vue`（`?mode=text`） |
+| 插件声明入库模式 | manifest `target_modes`（`multi_enum`） |
 
-**P3 验证（playwright）**
-- [ ] 只下视频 → 视频列表可见、动态不可见
-- [ ] 图文+视频一体 → 视频列表不可见、动态可见完整卡片
-- [ ] 文本模式最小可用
-- [ ] 旧数据回归（视频/漫画数量不变）
+**唯一缺口**：P3 的三条 playwright 端到端验收（只下视频 → 视频列表可见且动态不可见；图文+视频一体 → 动态可见完整卡片；旧数据回归数量不变）**没有找到验收记录**。这不等于没做，但按「写断言要锚在产品路径上、留白要写明」的口径，这里是本设计唯一没有被证据覆盖的地方。
 
 > 文档即架构契约；实施严格对齐本文件，避免增量补丁式 debt。

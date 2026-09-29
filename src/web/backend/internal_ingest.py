@@ -1,6 +1,6 @@
 """入库：把脚本产出文件登记成 Dbox 资源，并按指定「模式（modes）」归属。
 
-设计（见 docs/multi_mode_resource_management.md）：
+设计（见 docs/architecture/multi_mode_resource_management.md）：
 - ResourceIndex 是通用资产；kind: video_file / gallery_folder / text。
 - modes 决定资源归属哪些单资源模式（video/gallery/text）；组合模式 post 由 Post 引用表达。
 - 例：modes=['video'] -> 建 Video，视频列表可见；
