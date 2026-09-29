@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* X 面板端到端测试脚手架（供 scripts/x_smoke.js 等复用）
- * 见 docs/development/x-hardening-plan.md 阶段 0.2。
+ * 判定口径见 docs/development/x-verification-rules.md（本文源自 X 加固计划阶段 0.2，该计划已移出仓库）。
  *
  * 把本 session 反复手写的那套样板固化下来：登录取 token → 注入 localStorage →
  * 无头浏览器 → 定位面板 frame → 抓请求时序 → 等「网络安静」再计时。

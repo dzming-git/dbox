@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* X 插件契约守卫（静态检查，无副作用，秒级）
- * 见 docs/development/x-hardening-plan.md 阶段 1.4 / 2.1。
+ * 判定口径见 docs/development/x-verification-rules.md（本文源自 X 加固计划阶段 1.4 / 2.1，该计划已移出仓库）。
  *
  * 检查项：
  *   A. ui/panel.html 的内联 X_KEYS 与 extensions/x/x_keys.json 完全一致（--fix 可自动同步）

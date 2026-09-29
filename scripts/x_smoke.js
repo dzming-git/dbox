@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* X 面板黄金路径冒烟（真服务 + 无头浏览器）
- * 见 docs/development/x-hardening-plan.md 阶段 2.2。
+ * 判定口径见 docs/development/x-verification-rules.md（本文源自 X 加固计划阶段 2.2，该计划已移出仓库）。
  * 用法：node scripts/x_smoke.js     前置：本机 dev 服务在跑（5173/8080/8093）。
  *
  * 覆盖：
