@@ -1,7 +1,8 @@
 # X 插件验证规范（阶段 0.1）
 
-> 本档是 `x-hardening-plan.md` 阶段 0.1 的产物：把「改完怎么证明它是对的」固化成规则，
+> 本档是「X 加固计划」阶段 0.1 的产物：把「改完怎么证明它是对的」固化成规则，
 > 而不是每次重新手写一次性脚本。两条铁律都是 2026-09-24 那次复盘里用误判换来的。
+> （该计划属计划类文档，已移出仓库：工作路径 `_work/docs/development/x-hardening-plan.md`。）
 
 ---
 
@@ -60,6 +61,6 @@
 
 ## 四、相关文档
 
-- 计划与键注册表：`docs/development/x-hardening-plan.md`
+- 计划与键注册表：加固计划已移出仓库（工作路径 `_work/docs/development/x-hardening-plan.md`）；键注册表是 `extensions/x/x_keys.json`
 - 提交规范（含「涉及契约的改动必须跑 x_guard」）：`docs/development/commit-convention.md`
 - 脚本用法：`scripts/README.md`
