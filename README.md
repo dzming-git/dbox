@@ -120,11 +120,13 @@ dbox/
 
 无需管理员、不写注册表、不依赖 NSSM，整个目录可随文件夹搬迁。
 
-1. 准备 Python 虚拟环境并安装后端依赖（Flask、pyzmq、watchdog 等）：
+1. 安装后端依赖（Flask、pyzmq、watchdog 等）。**默认用系统 Python**——NSSM 服务注册的就是它
+   （`scripts/install.py`），所以不需要在仓库里建虚拟环境：
    ```bat
-   python -m venv venv
-   venv\Scripts\pip install flask pyzmq watchdog psutil
+   python -m pip install -r requirements.txt
    ```
+   如需虚拟环境隔离，请建在**仓库之外**（例如工作路径下的 `_work\venv`）：本项目不忽略
+   `venv/`，放在源码树里它会直接出现在 `git status` 里。
 2. 安装前端依赖：
    ```bat
    cd src\webui
