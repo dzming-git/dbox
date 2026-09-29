@@ -332,7 +332,7 @@ cd src\webui && npm run lint  # 前端 lint
 - 脚本与运维：`scripts/README.md`
 - 内部服务总线（ServiceBus）：`src/servicebus/README.md`
 - 提交信息规范：`docs/development/commit-convention.md`
-- X 插件验证规范：`docs/development/x-verification-rules.md`（X 加固计划属计划类文档，不入库，见工作路径 `_work/docs/`）
+- X 插件：它是独立仓库 `extensions/x`，设计/验证文档与验证脚本都在该仓库内（`docs/VERIFICATION_RULES.md`、`scripts/`）
 - 待办事项：`TODO.md`
 - 计划/评估类文档不入库：放在工作路径（仓库上一级）的 `_work/docs/` 下
 

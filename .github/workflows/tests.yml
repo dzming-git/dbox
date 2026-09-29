@@ -56,13 +56,12 @@ jobs:
             tests.test_suggestion_delete \
             tests.test_thumbnaild \
             tests.test_watch_later \
-            tests.test_path_isolation \
-            tests.test_x_contracts
+            tests.test_path_isolation
 
-      # X 插件的键/契约守卫（静态部分，--offline 跳过需要本机 dev 服务的那一项）
-      - name: Run X plugin contract guard
-        working-directory: ${{ github.workspace }}
-        run: node scripts/x_guard.js --offline
+      # X 插件（extensions/x）的契约守卫与契约测试已随工具迁到插件仓库自己的 CI。
+      # 它们在本仓库里本来就不可能跑：`extensions/` 整层被 .gitignore 忽略，
+      # CI 检出后没有插件文件，x_guard.js 只会 ENOENT 崩掉——那一步是坏的门。
+      # 见插件仓库 .github/workflows/guard.yml。
 
       # ServiceBus 集成测试为自定义入口（非 unittest 用例），需以脚本方式直接运行
       - name: Run ServiceBus integration tests
