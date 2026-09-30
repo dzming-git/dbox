@@ -29,10 +29,12 @@ class TestPathIsolation(unittest.TestCase):
     def test_normal_context_uses_real_dir(self):
         # 单独子进程模拟「正常启动」（无测试信号），必须解析到 ProgramData。
         import subprocess
+        src_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src'))
+        # backend 在 src/web 下，shared 在 src 下，两者都要在 sys.path 里
         code = (
-            'import sys; sys.path.insert(0,%r); sys.argv=["x","main.py"];'
+            'import sys; sys.path[:0]=[%r,%r]; sys.argv=["x","main.py"];'
             'import backend.paths as p; print(p.get_user_data_dir())'
-        ) % SRC_WEB
+        ) % (SRC_WEB, src_root)
         out = subprocess.run([sys.executable, '-c', code],
                              capture_output=True, text=True, timeout=30).stdout.strip()
         self.assertTrue(out, '正常上下文解析失败：空输出')

@@ -1,0 +1,15 @@
+fix(tests): test_path_isolation 的子进程没把 src 放进 sys.path（这条测试一直在失败）
+
+子进程里只插入了 src/web，而 backend.paths 现在 rom shared.data_paths import …
+（shared 在 src/ 下），于是子进程直接 ModuleNotFoundError、输出为空，断言「正常上下文
+解析失败：空输出」失败。main.py 早就修过同一处（导入 backend.paths 前必须先把 src 入
+sys.path），这条测试的子进程片段漏了。
+
+同时纠正上一个提交（9fda990）的说明：那里写了「tests.test_path_isolation、
+tests.test_watch_later 通过」是错的——我只看到「Ran 9 tests」就下了结论，没看结果里
+FAILED。实际失败与那次注释清理无关（这条测试在清理前就失败），但说明写错了就是写错了。
+
+顺带移除上个提交里被 git add -A 一起带进去的临时文件 _m.txt（提交信息临时文件，
+本就该放在工作路径而不是仓库里）。
+
+验证：python -m unittest tests.test_path_isolation tests.test_watch_later → 9 tests OK。
