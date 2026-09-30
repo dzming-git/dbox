@@ -15,6 +15,9 @@ import time
 import threading
 import logging
 
+from shared import service_suppress
+from shared.data_paths import logs_dir
+
 logger = logging.getLogger('service_ops')
 
 # dbox 安装根目录（本文件位于 <root>/src/web/backend/）
@@ -357,41 +360,19 @@ def _bus_control(service_name, action, timeout_ms=30000):
 # ---------------------------------------------------------------------------
 # 人工停止抑制（与看门狗 watchdog_adapter 的跨进程约定）
 # ---------------------------------------------------------------------------
-_SUPPRESS_TTL_SEC = 2 * 3600
-_suppress_file_cache = None
+_SUPPRESS_TTL_SEC = service_suppress.TTL_SEC
 
 
 def _suppress_file():
-    global _suppress_file_cache
-    if _suppress_file_cache:
-        return _suppress_file_cache
-    app_root = _ROOT
-    root = os.environ.get('DBOX_DATA_DIR') or app_root
-    _suppress_file_cache = os.path.join(root, 'data', 'service_suppress.json')
-    return _suppress_file_cache
+    return service_suppress.path()
 
 
 def _read_suppress():
-    p = _suppress_file()
-    if not os.path.exists(p):
-        return {}
-    try:
-        with open(p, 'r', encoding='utf-8') as f:
-            data = json.load(f) or {}
-        now = time.time()
-        return {k: v for k, v in data.items()
-                if isinstance(v, (int, float)) and v > now}
-    except Exception:
-        return {}
+    return service_suppress.read()
 
 
 def _write_suppress(data):
-    p = _suppress_file()
-    d = os.path.dirname(p)
-    if d:
-        os.makedirs(d, exist_ok=True)
-    with open(p, 'w', encoding='utf-8') as f:
-        json.dump(data, f)
+    service_suppress.write(data)
 
 
 def _set_suppress(service_name, seconds=_SUPPRESS_TTL_SEC):
@@ -505,6 +486,9 @@ def _snapshot_python_procs():
     return out
 
 
+_SCAN_ERRORS = {}
+
+
 def _do_scan():
     global _PROC_CACHE
     names = _scan_nssm_services()
@@ -518,7 +502,13 @@ def _do_scan():
         for n in merged:
             try:
                 _CACHE[n] = _get_service_info(n)
-            except Exception:
+                _SCAN_ERRORS.pop(n, None)
+            except Exception as e:
+                # 采集失败必须留下原因：此前静默吞掉，界面上只表现为「unknown」，无从排查
+                msg = '%s: %s' % (type(e).__name__, e)
+                if _SCAN_ERRORS.get(n) != msg:
+                    _SCAN_ERRORS[n] = msg
+                    logger.warning('服务信息采集失败 %s -> %s', n, msg)
                 meta = _SERVICE_META.get(n, {})
                 _CACHE[n] = {
                     'name': n, 'service_name': n,
@@ -574,14 +564,13 @@ def _parse_log_line(line, log_type):
 
 
 def _read_log(cat, offset=0, limit=200, module=None, level=None, keyword=None):
-    """读取 data/logs 下指定类别的日志，支持过滤与分页。"""
-    env = os.environ.get('DBOX_DATA_DIR')
-    base = env or os.path.join(_ROOT, 'data')
+    """读取日志目录下指定类别的日志，支持过滤与分页。"""
+    base = logs_dir()
     paths = {
-        'maintenance': os.path.join(base, 'logs', 'maintenance.log'),
-        'runtime': os.path.join(base, 'logs', 'runtime.log'),
-        'debug': os.path.join(base, 'logs', 'debug.log'),
-        'operation': os.path.join(base, 'logs', 'operation.log'),
+        'maintenance': os.path.join(base, 'maintenance.log'),
+        'runtime': os.path.join(base, 'runtime.log'),
+        'debug': os.path.join(base, 'debug.log'),
+        'operation': os.path.join(base, 'operation.log'),
     }
     p = paths.get(cat)
     if not p or not os.path.exists(p):

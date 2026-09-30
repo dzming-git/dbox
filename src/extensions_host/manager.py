@@ -44,12 +44,8 @@ class ScriptJobManager:
         self._initialized = True
 
     def _data_dir(self):
-        env = os.environ.get('DBOX_DATA_DIR')
-        if env:
-            return env
-        pkg_dir = os.path.dirname(os.path.abspath(__file__))    # src/extensions_host
-        project_root = os.path.dirname(os.path.dirname(pkg_dir))  # 向上两级 -> 项目根 (dbox)
-        return os.path.join(project_root, 'data')
+        from shared.data_paths import data_root
+        return data_root()
 
     # ---------- 插件发现 / 状态 ----------
     def reload(self):

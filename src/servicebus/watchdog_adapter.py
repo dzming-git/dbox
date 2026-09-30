@@ -47,7 +47,9 @@ try:
     from shared.data_paths import logs_dir as _logs_dir
     _LOG_DIR = _logs_dir()
 except Exception:
-    _LOG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'data', 'logs')
+    # 兜底也不能落进源码树
+    import tempfile
+    _LOG_DIR = os.path.join(tempfile.gettempdir(), 'dbox', 'logs')
 
 os.makedirs(_LOG_DIR, exist_ok=True)
 _log = logging.getLogger('dbox.watchdog')
@@ -84,28 +86,15 @@ DEFAULT_MONITORED = [
 AUTO_RESTART_EXCLUDED = {'dbox-bus', 'dbox-servicemgr', 'dbox-watchdog'}
 
 
-# ---- 人工停止抑制（与 service-ops 插件的跨进程约定）----
-# 用户在服务管理里主动「停止」某服务做维护时，插件会写这个抑制文件；
+# ---- 人工停止抑制 ----
+# 用户在服务管理里主动「停止」某服务做维护时，dbox-web 会写这个抑制文件；
 # 看门狗自动重启前先查它，命中则跳过，避免把用户刚停掉的服务又拉起来。
-# 路径与格式必须和 extensions/service-ops/backend/server.py 保持一致。
-def _suppress_file_path():
-    root = os.environ.get('DBOX_DATA_DIR') or os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    return os.path.join(root, 'data', 'service_suppress.json')
-
-
+# 文件位置与读写统一在 shared/service_suppress.py。
 def _is_suppressed(win_name):
     """该服务是否处于「人工停止」的抑制窗口内。"""
-    p = _suppress_file_path()
-    if not os.path.exists(p):
-        return False
     try:
-        with open(p, 'r', encoding='utf-8') as f:
-            data = json.load(f) or {}
-        exp = data.get(win_name)
-        if not isinstance(exp, (int, float)):
-            return False
-        return exp > time.time()
+        from shared.service_suppress import read as _read_suppress
+        return float(_read_suppress().get(win_name) or 0) > time.time()
     except Exception:
         return False
 

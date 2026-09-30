@@ -126,6 +126,9 @@ dbox/
    python -m pip install -r requirements.txt
    ```
    如需虚拟环境隔离，请建在仓库之外（例如工作路径下的 `_work\venv`）。
+   注意：NSSM 服务以 LocalSystem 运行，**看不到用户级 site-packages**（`pip install --user` 装的包
+   服务读不到，表现为功能静默降级，例如服务管理页所有状态显示 `unknown` 而不报错）——依赖要装在
+   机器级 site-packages（`<Python 安装目录>\Lib\site-packages`），或把服务指向仓库外的 venv。
 2. 安装前端依赖：
    ```bat
    cd src\webui
