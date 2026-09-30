@@ -606,6 +606,8 @@ const removePost = async () => {
     </div>
     </Teleport>
 
+    <!-- 图片灯箱同样 Teleport：它与视频模态是同一类隐患（fixed 被 PullToRefresh 的 transform 捕获） -->
+    <Teleport to="body">
     <div v-if="lightbox" class="lightbox" @click.self="closeLightbox">
       <button class="lightbox-nav lightbox-prev" @click="lightboxPrev">‹</button>
       <img class="lightbox-img" :src="lightbox.images[lightbox.index]" />
@@ -613,8 +615,13 @@ const removePost = async () => {
       <span class="lightbox-count">{{ lightbox.index + 1 }} / {{ lightbox.images.length }}</span>
       <button class="lightbox-close" @click="closeLightbox">×</button>
     </div>
+    </Teleport>
 
-    <!-- 详情页内嵌视频播放器（网格模式点击触发，支持竖屏滑动切换该帖子其他视频） -->
+    <!-- 详情页内嵌视频播放器（网格模式点击触发，支持竖屏滑动切换该帖子其他视频）
+         Teleport 到 body：与上面的删除弹卡同理，PullToRefresh 在下拉/刷新/回弹窗口会给出
+         transform，那会让 position:fixed 的包含块变成内容容器——inset:0 便按内容高度解析，
+         长帖下黑色视频框被撑到几千像素（实测 4.25 倍视口高）且播放器跑到视口外。 -->
+    <Teleport to="body">
     <div v-if="playingVideo" class="video-modal" @click.self="closeVideoPlayer">
       <button class="video-close" @click="closeVideoPlayer">×</button>
       <VideoPlayer
@@ -627,6 +634,7 @@ const removePost = async () => {
         @open-detail="handlePortraitOpenDetail"
       />
     </div>
+    </Teleport>
   </div>
 </template>
 

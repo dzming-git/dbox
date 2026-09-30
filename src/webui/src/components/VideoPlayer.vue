@@ -552,13 +552,31 @@ function restorePortraitVideo() {
   if (wrapper) {
     const video = wrapper.querySelector('video') as HTMLVideoElement | null
     if (video) {
-      let target: Element | null = origParent
-      if (target && !target.isConnected) {
-        const slotEl = slotPlayers.value[PORTRAIT_CUR]
-        target = slotEl ? slotEl.parentElement : null
+      // 找「还挂在文档里的家」：原父节点 → 当前槽位的父节点。
+      const pick = (): Element | null => {
+        let t: Element | null = origParent
+        if (t && !t.isConnected) {
+          const slotEl = slotPlayers.value[PORTRAIT_CUR]
+          t = slotEl ? slotEl.parentElement : null
+        }
+        return (t && t.isConnected) ? t : null
       }
-      if (target && target.isConnected) target.appendChild(video)
-      else document.body.appendChild(video)
+      const home = pick()
+      if (home) home.appendChild(video)
+      else {
+        // 都找不到，说明组件正在/已经卸载（典型：横屏全屏退出与离开竖屏/切路由撞在一起）。
+        // 绝不 appendChild 到 document.body：脱离 100vw×100vh 包装后 video 按固有尺寸渲染，
+        // 页面上会挂着一个巨大的视频框且无人回收（关不掉、跟着页面滚）。
+        // 给两帧机会等 Vue 重渲染出槽位；仍没有就销毁，不留悬空节点。
+        const retry = (n: number) => {
+          const h = pick()
+          if (h) { h.appendChild(video); return }
+          if (n > 0) { requestAnimationFrame(() => retry(n - 1)); return }
+          try { video.pause(); video.removeAttribute('src'); video.load() } catch (_) {}
+          video.remove()
+        }
+        retry(2)
+      }
     }
     wrapper.remove()
   }
@@ -820,11 +838,12 @@ document.addEventListener('fullscreenchange', onFsChange)
   overflow: hidden;
 }
 .video-el {
-  display: block;
-  width: 100%;
-  max-height: 80vh;
-  background: #000;
-}
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      max-height: 80vh;
+      background: #000;
+    }
 .video-player.is-fullscreen .video-el { max-height: 100vh; }
 
 /* 缓冲 */
@@ -943,11 +962,15 @@ document.addEventListener('fullscreenchange', onFsChange)
 .portrait-item:nth-child(2) { transform: translateY(100vh); }
 .portrait-item:nth-child(3) { transform: translateY(200vh); }
 .portrait-video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: #000;
-}
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+      /* 尺寸上界：万一这个 video 因为异常时序脱离了包装容器（父节点失联时），
+         也能被视口钳住，不会按固有尺寸渲染成一个巨大框。 */
+      max-width: 100vw;
+      max-height: 100vh;
+    }
 /* 双击爱心 */
 .portrait-heart {
   position: absolute;
@@ -1181,10 +1204,12 @@ document.addEventListener('fullscreenchange', onFsChange)
   justify-content: center;
 }
 .portrait-fs-wrapper video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      max-width: 100vw;
+      max-height: 100vh;
+    }
 .portrait-edge-hint {
   position: absolute;
   top: 50%;
