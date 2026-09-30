@@ -167,7 +167,7 @@ export const scriptApi = {
   // 扩展 UI 注入（仅管理员可见）：返回已启用且声明 ui 段的脚本。
   // standalone_route 由后端从插件 id（= 文件夹名）推导为 /ext/<id>，
   // 前端原样使用，不做任何加工。
-  // ⚠️ 走短 TTL 单飞缓存（见上），避免首屏三处调用打出三个重复请求。
+  // 走短 TTL 单飞缓存（见上），避免首屏三处调用打出三个重复请求。
   listExtensions: () => listExtensionsCached(),
   getPanel: (id: string) => api.get(`/api/ui-panel/${id}`),
 }

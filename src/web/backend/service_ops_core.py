@@ -481,8 +481,8 @@ _CACHE = {}
 _CACHE_LOCK = threading.Lock()
 _SCANNER_STARTED = False
 
-# 进程快照（_do_scan 每次扫描时刷新）：一次性 process_iter 收集所有 python 进程，
-# 供 _find_pid 在内存里匹配，避免每 5 秒对 N 个服务各遍历一遍全进程（持续高 CPU 根因）。
+# 进程快照（_do_scan 每次扫描时刷新）：一次性收集所有 python 进程供 _find_pid 在内存里匹配，
+# 避免每 5 秒对每个服务各遍历一遍全进程。
 _PROC_CACHE = None
 
 

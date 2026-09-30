@@ -5,10 +5,7 @@ sys.path.insert(0, os.path.join(ROOT, 'src'))
 from shared.cache_store import migrate_legacy_cache, CachePartition
 from shared.data_paths import data_root
 
-# 数据区一律走 shared.data_paths（默认平台数据区，DBOX_DATA_DIR 可覆盖）。
-# 原先写的是 os.environ.get('DBOX_DATA_DIR') or os.path.join(ROOT, 'data')：没设环境变量时
-# 它会指向**源码树里的 data/**——这个错误假设被 .gitignore 的 `data/` 藏了很久（脚本看着能跑，
-# 实际在往仓库里写）。
+# 数据区走 shared.data_paths（DBOX_DATA_DIR 可覆盖）
 DATA = data_root()
 MAP = [
     ('x', 'media', 'media_cache/lru', 'md5', 32, '', False),

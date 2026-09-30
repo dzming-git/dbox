@@ -1,9 +1,5 @@
-/* ⚠️ 废弃中的遗留样式：本文件目前**未被任何入口 import**（只有 styles/theme.css
-   在 main.ts 中被引入），其 :root 里与 canonical token 重名的变量（--accent /
-   --accent-border）值与 theme.css 不一致（#ea580c vs #f97316），一旦被引入就会
-   静默改掉全站强调色。故此处删除重名的颜色定义，颜色 token 的唯一来源是
-   styles/theme.css（运行时再由 utils/theme.ts 按皮肤计算注入）。
-   保留本文件仅因其结构性排版规则可能在别处被引用；确认无人引用后可整体删除。 */
+/* 遗留样式：未被任何入口 import（入口用的是 styles/theme.css）。
+   与 theme.css 重名的颜色 token 已从这里删除，颜色 token 的唯一来源是 styles/theme.css。 */
 :root {
   --text: #5a5e6b;
   --text-h: #1c1e26;

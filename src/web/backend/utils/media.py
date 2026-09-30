@@ -105,9 +105,7 @@ def _find_box(data, want, start=0):
 
     start 用于跳过外层 box 头（如进入 moov 后从子 box 起始处搜索）。
 
-    ⚠️ 必须是**模块级**函数：``_parse_mvhd`` / ``_parse_duration_from_chunk``
-    都要用它。此前它被定义在 `extract_mp4_duration` 内部，这两个模块级函数一调用
-    就抛 NameError——整个 MP4 兜底路径其实是坏的（ffprobe 不可用时必崩）。
+    必须是模块级函数：``_parse_mvhd`` / ``_parse_duration_from_chunk`` 都要调用它。
     """
     pos = start
     n = len(data)

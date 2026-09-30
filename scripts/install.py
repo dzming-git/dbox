@@ -401,9 +401,8 @@ def register_nssm_services(source_dir: Path, nssm_exe: str, dev_mode: bool, serv
             ('AppStdout',     str(log_dir / f'{log_prefix}_stdout.log')),
             ('AppStderr',     str(log_dir / f'{log_prefix}_stderr.log')),
             ('AppRestartDelay', '5000'),
-            # ⚠️ 每个 KEY=VAL 都必须是**独立的 argv**：NSSM 会把带空格的一整串当成
-            # 一条环境变量（实测 "A=1 B=2" 会被写成 name=A、value="1 B=2"），
-            # 于是路径里多出空格、服务起不来，而报错只出现在服务日志里。
+            # 每个 KEY=VAL 必须是独立的 argv：NSSM 会把带空格的一整串当成一条环境变量
+            # （name=A、value="1 B=2"），服务因此起不来。
             ('AppEnvironmentExtra', env_list),
         ]
 

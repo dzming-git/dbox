@@ -125,8 +125,7 @@ dbox/
    ```bat
    python -m pip install -r requirements.txt
    ```
-   如需虚拟环境隔离，请建在**仓库之外**（例如工作路径下的 `_work\venv`）：本项目不忽略
-   `venv/`，放在源码树里它会直接出现在 `git status` 里。
+   如需虚拟环境隔离，请建在仓库之外（例如工作路径下的 `_work\venv`）。
 2. 安装前端依赖：
    ```bat
    cd src\webui

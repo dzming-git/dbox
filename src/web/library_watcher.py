@@ -46,15 +46,9 @@ def _plan_orphan_deletions(roots_norm, disk, video_paths, exists_fn=None,
                            min_abs=20, max_ratio=0.1):
     """规划「孤儿清理」：本次到底该从库里删掉哪些记录。
 
-    为什么单独抽成纯函数：扫描同步里最容易出事的一步就是删库记录。
-    此前的判定是「本次没枚举到 == 磁盘上不存在」，但**枚举可能是不完整的**——
-    增量扫描会剪枝掉 mtime 未变化的目录（_collect_disk_videos 的 since_epoch），
-    verify 模式更是完全不枚举磁盘。于是大量正常记录被当成已删除的文件，
-    被一条条硬删（db.session.delete，不进回收站，日志还是 debug 级，用户无感），
-    一次就能清空整个扫描根的索引，且只能靠重新扫描补回。
-
-    正确判据：**只以磁盘实际状态为准**（没枚举到 ≠ 不存在），
-    并对「成片消失」保持警惕（整块盘/目录暂时不可访问时，exists() 同样全 False）。
+    判据只以磁盘实际状态为准（没枚举到 ≠ 不存在）：增量扫描会剪枝 mtime 未变化的目录，
+    verify 模式完全不枚举磁盘，拿「没枚举到」当删除依据会硬删大量正常记录。
+    对「成片消失」也要警惕（整块盘/目录暂时不可访问时，exists() 同样全 False）。
 
     参数：
       roots_norm   扫描根（已 normcase + abspath）

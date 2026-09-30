@@ -13,13 +13,10 @@
 
 ## 为什么不能直接在服务进程里跑 playwright
 
-实测：在 extensions_host（Session 0 服务）里 import 并启动 playwright，会让**整个宿主
-卡住**，所有插件接口开始返回 503。登录这种边缘功能绝不能具备拖垮宿主的能力。
-
-所以真正干活的是**投递到用户会话的助手进程**（`weblogin_helper.py`）：
-  · 浏览器必须出现在用户桌面 —— 服务在 Session 0，直接起的窗口用户看不见；
-  · playwright 只在助手里用 —— 它崩了最多是本次登录失败，宿主毫发无损。
-服务这边只负责：投递助手、轮询结果文件。
+在 extensions_host（Session 0 服务）里启动 playwright 会让整个宿主卡住，插件接口开始 503。
+真正干活的是投递到用户会话的助手进程（`weblogin_helper.py`）：浏览器必须出现在用户桌面
+（服务在 Session 0 起的窗口用户看不见），playwright 只在助手里用，它崩了最多是本次登录失败。
+服务这边只负责投递助手、轮询结果文件。
 
 ## 为什么不用 playwright.launch() 拉起浏览器
 

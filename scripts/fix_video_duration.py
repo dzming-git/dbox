@@ -2,14 +2,8 @@
 """
 一次性修复：重新解析 duration=1 的错误视频时长
 
-背景：src/web/main.py 的 extract_mp4_duration 在解析 MP4 mvhd version 0 时字节偏移
-错误（从 20/24 读取，实际应为 12/16），导致读到嵌套 trak box 内容，大量视频被写入
-错误的 duration=1。本脚本用修复后的解析逻辑，对所有 duration=1 的视频重新解析并更新。
-
-安全设计：
-  - 仅处理扩展名为 .mp4/.m4v/.mov 且磁盘文件存在的记录
-  - 仅当重算值合理（>1 且 <= 1000000 秒）且与旧值(1)不同时才更新
-  - 支持 --dry-run 预演；默认直接更新并输出报告
+仅处理扩展名为 .mp4/.m4v/.mov 且磁盘文件存在的记录；仅当重算值合理（>1 且 <= 1000000 秒）
+且与旧值不同时才更新。默认直接更新并输出报告。
 
 用法：
     python scripts/fix_video_duration.py            # 执行修复
@@ -28,14 +22,11 @@ try:
 except Exception:
     pass
 
-# 库在平台数据区（DBOX_DATA_DIR 可覆盖），不是仓库里的 data/databases。
-# 原先写的是相对路径 os.path.join('data', 'databases', 'dplayer.db')：从仓库根运行时它去
-# 源码树里找库（找不到就退 1），而 `.gitignore` 的 `data/` 把这个错误假设一起藏住了。
+# 数据区（DBOX_DATA_DIR 可覆盖）
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
 from shared.data_paths import databases_dir
 
-# 库名也要对：video 相关表（videos / video_tags / …）现在在 dbox.db 里（43 张表），
-# dplayer.db 是历史遗留的空库（0 张表）——按旧名连上去只会「no such table: videos」。
+# video 相关表在 dbox.db
 DB_PATH = os.path.join(databases_dir(), 'dbox.db')
 MAX_PROBE_BYTES = 32 * 1024 * 1024
 MAX_REASONABLE_SEC = 1000000  # ~11.5 天，超出视为异常
@@ -148,8 +139,7 @@ def main():
         sys.exit(1)
 
     conn = sqlite3.connect(DB_PATH)
-    # 磁盘路径已不在 videos 上（旧的 local_path 列不存在了）：由 resource_index.location 提供，
-    # 与 Video.local_path 属性（src/web/core/models.py）走同一套解析。
+    # 磁盘路径在 resource_index.location（与 Video.local_path 同源）
     rows = conn.execute(
         "select v.id, r.location from videos v "
         "join resource_index r on r.id = v.resource_index_id "

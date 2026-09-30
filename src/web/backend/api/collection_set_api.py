@@ -1,12 +1,6 @@
 # -*- coding: utf-8 -*-
 """用户自建合集（跨类型清单）。
 
-⚠️ 这段接口是被「补」出来的：前端 Collections 页面与视频详情的「加入合集」
-面板一直在调用 `/api/collections`，而**后端从来没有这个路由**（实测 404），
-导致整个合集功能（建合集 / 加条目 / 排序 / 详情页显示所属合集）长期不可用。
-前端代码与产品文档都把它当成既有能力，因此这里按前端既有契约补齐后端，
-而不是改前端去迁就后端。
-
 与 `/api/mode-collections`（模式内分组，服务于资源组织）是两套东西：
 那是「某次爬取的一批图文」，这是「用户想凑在一起看的清单」。
 """
@@ -194,9 +188,8 @@ def export_m3u(collection_id):
 
     body = '\n'.join(lines) + '\n'
     safe = ''.join(ch for ch in (c.name or '') if ch not in r'\/:*?"<>|').strip() or 'collection'
-    # ⚠️ 文件名必须百分号编码（RFC 5987）：直接把中文塞进 Content-Disposition
-    # 会产生非法响应头，表现为**请求永远挂着不返回**（实测中文名超时、ASCII 名 0.0s 正常）。
-    # 同时给出 ASCII 兜底名，老客户端也能存下文件。
+    # 文件名必须百分号编码（RFC 5987）：中文直接进 Content-Disposition 会产生非法响应头，
+    # 表现为请求一直挂着不返回。同时给 ASCII 兜底名，老客户端也能存下文件。
     encoded = quote(f'{safe}.m3u')
     return Response(
         body.encode('utf-8'),

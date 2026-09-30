@@ -90,11 +90,7 @@ class ScriptJobManager:
 
     # ---------- 插件独立设置（由 manifest.settings schema 驱动） ----------
     def _settings_path(self, script_id: str):
-        """插件设置所在目录：<数据根>/plugins/<id>（调用方自行拼 settings.json）。
-
-        ⚠️ 老实现是 base_dir/../data/plugins/<id>（= 项目根 data/），把用户设置写进
-        源码树，换目录就丢。统一走 shared.data_paths。
-        """
+        """插件设置所在目录：<数据根>/plugins/<id>（调用方自行拼 settings.json）。"""
         if not self.base_dir:
             return None
         from shared.data_paths import plugins_dir

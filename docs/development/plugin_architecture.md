@@ -68,7 +68,7 @@ extensions/                        ← 所有插件的根（框架仅扫描此�
     "mount": "floating",          // floating | tab | sidebar | none
     "title": "插件标题",
     "icon": "💬",
-    "entry": "panel.html",        // ⚠️ 相对 ui/ 目录，不是 "ui/panel.html"（框架自动拼 ui/）
+    "entry": "panel.html",        // 相对 ui/ 目录，不是 "ui/panel.html"（框架自动拼 ui/）
     "sandbox": "allow-scripts allow-same-origin",
     "needs_credential": { "kind": "token", "domain": "codebuddy" },
     "standalone_route": "/<route>",   // 可选：声明后框架动态注册独立全屏路由
@@ -175,7 +175,7 @@ def _load_plugins(app):
         if not be:
             continue
         try:
-            # ⚠️ 扁平化后模块路径为 extensions.<id>.backend.server（不再有 scripts 层）
+            # 扁平化后模块路径为 extensions.<id>.backend.server（不再有 scripts 层）
             mod = importlib.import_module(
                 f"extensions.{sc['id']}.backend.server")
             factory = getattr(mod, be.get('factory', 'create_blueprint'))

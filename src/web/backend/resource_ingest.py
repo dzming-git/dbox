@@ -1,19 +1,9 @@
 # -*- coding: utf-8 -*-
-"""资源入库的**唯一入口**：索引 + 实体 + 归属行在同一事务内写就。
+"""资源入库的唯一入口：索引 + 实体 + 归属行在同一事务内写就。
 
-为什么要收敛（事故复盘）：
-    视频入库此前散在 4 处，各自直接 `Video(...)` 建实体：
-      · ResourceIndex 其实是 `Video.local_path` 的 setter **顺带**创建的 ——
-        它只在 `self.library_id` 已赋值时才带 library_id，而 SQLAlchemy 对构造
-        参数的赋值顺序不确定，于是索引可能缺 library_id（漂移）；
-      · **归属行（resource_memberships）根本没人写**。而归属行才是可见性的
-        唯一真相源，于是出现「有实体无归属」（历史上 1097 条视频）。
-
-这里把入库收敛成一个函数：先按 location 取/建 ResourceIndex（显式带
-library_id），再取/建 Video 并**显式关联**该索引，最后由 set_resource_modes()
-幂等同步归属行与富化实体 —— 三步一个事务，不再有漂移窗口。
-
-约定：调用方必须已在 app_context 内（与 _get_or_create_resource_index 同款约定）。
+归属行（resource_memberships）是可见性的唯一真相源，缺它会「有实体不可见」；
+索引还必须显式带上 library_id。因此不允许绕过本函数直接建 Video / ResourceIndex。
+调用方必须已在 app_context 内（与 _get_or_create_resource_index 同款约定）。
 """
 import os
 from urllib.parse import quote

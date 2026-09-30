@@ -2416,13 +2416,8 @@ def migrate_resource_index():
 
         # 2) 视频：local_path -> resource_index(kind='video_file')
         #
-        # ⚠️ videos.local_path 这一列在后续重构中已被移除（路径统一存到
-        # resource_index.location）。若照旧直接查它，会抛
-        # "no such column: local_path"，而第 2~4 步同在一个 try 里、
-        # 只有末尾一次 commit —— 异常会让**整段回滚**，连第 4 步
-        # 「模式归属（membership）回填」一起失效，视频因此永远拿不到归属行
-        # （表现为帖子引用选择器里一个视频都选不到）。
-        # 所以先探测列是否还在，不在就跳过：此时路径本就在索引表里，无需回填。
+        # videos.local_path 列已移除（路径统一存 resource_index.location）：先探测列是否还在，
+        # 不在就跳过——直接查会抛错并让整段 try 回滚，连带 membership 回填一起失效。
         _v_cols = [r[1] for r in db.session.execute(db.text("PRAGMA table_info(videos)")).fetchall()]
         if 'local_path' in _v_cols:
             rows = db.session.execute(db.text(

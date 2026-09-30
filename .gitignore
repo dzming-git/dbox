@@ -1,31 +1,7 @@
-# Dbox Git 忽略规则
-#
-# 原则（2026-09-29 起）：**这个目录只放源码**。凡是我们自己把东西塞进源码树、再写条规则
-# 把它藏起来的，一律改成「搬走或删掉」，而不是加一条忽略。所以本文件只剩三类：
-#
-#   1) 工具必须在项目目录内落地的生成物：npm 装依赖、vite 缓存与构建输出；
-#   2) Python 字节码：解释器就在源码旁边写，随跑随生，无法外移；
-#   3) extensions/：每个插件是**独立 git 仓库**，核心仓库不跟踪
-#      （插件 README 的用法是 `git submodule add … extensions/<id>`，即插件本来就住这一层）。
-#
-# 与仓库无关、因此不再需要规则的东西：
-#   - 运行时数据 / 日志 / 用户配置 → 平台数据区（DBOX_DATA_DIR，默认 C:\ProgramData\Dbox\data，
-#     见 src/shared/data_paths.py；测试用 DBOX_DATA_DIR 指向临时目录）；
-#   - 计划评估文档、草稿、临时脚本 → 工作路径（仓库上一级）的 _work\{docs,scratch,tmp}；
-#   - 依赖环境（venv）→ 建在仓库外，见 README 快速开始；npm 依赖因工具限制只能留在 src/webui/。
-#
-# ⚠️ 注释必须独占一行：行尾的 `#` 不是注释，会成为模式的一部分。本文件曾因此让
-# src/static/dist/ 这条静默失效，构建产物直接暴露在 git status 里。
-
-# ---- 1) 工具固定落点（在项目目录内，无法外移）----
-# src/static/dist/ 是 vite 的 outDir，见 src/webui/vite.config.ts
+# 本仓库只放源码。运行时数据在数据区、计划文档与草稿在工作路径、依赖环境在仓库外（见 README）。
 src/webui/node_modules/
 src/webui/.vite/
 src/static/dist/
-
-# ---- 2) Python 字节码 ----
 __pycache__/
 *.py[cod]
-
-# ---- 3) 插件层（独立仓库，不纳入核心仓库）----
 extensions/

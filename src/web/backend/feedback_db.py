@@ -33,11 +33,7 @@ _log = get_service_logger('dbox-web')
 
 
 def get_runtime_dir():
-    """运行时数据根目录（与 backend.paths 同规则）。
-
-    ⚠️ 这里原先按「包目录向上四级」推导项目根的 data/，**无视 DBOX_DATA_DIR**：
-    反馈库因此常驻项目源码树，换目录跟着代码走、也容易被 git 看见。改走统一解析。
-    """
+    """运行时数据根目录（与 backend.paths 同规则）。"""
     from shared.data_paths import data_root
     return data_root()
 

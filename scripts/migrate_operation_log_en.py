@@ -15,9 +15,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
 from shared.data_paths import logs_dir
 
-# 日志在平台数据区（DBOX_LOG_DIR / DBOX_DATA_DIR 可覆盖），不是仓库里的 data/logs。
-# 原先写的是相对路径 os.path.join('data', 'logs')：从仓库根运行时它去源码树里找文件，
-# 而 `.gitignore` 的 `data/`、`logs/` 两条规则把这个错误假设一起藏住了。
+# 日志目录取数据区（DBOX_LOG_DIR 可覆盖）
 LOG_DIR = logs_dir()
 SRC = os.path.join(LOG_DIR, 'operation.log')
 

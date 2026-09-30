@@ -40,8 +40,7 @@ function parseTokens(css) {
   const m = css.match(/:root\s*\{([\s\S]*?)\n\}/);
   if (!m) throw new Error('theme.css 里找不到 :root 块');
   const out = new Map();
-  // 注意：必须按「整块」匹配而不是逐行——像 --font-sans 的值是跨两行书写的，
-  // 逐行匹配会因第一行没有分号而漏掉它（曾经因此误报"未定义"）。
+  // 必须按「整块」匹配而不是逐行：像 --font-sans 的值是跨两行书写的，逐行会因第一行没有分号而漏掉。
   const re = /(--[a-zA-Z0-9-]+)\s*:\s*([^;{}]+);/g;
   let mm;
   while ((mm = re.exec(m[1]))) out.set(mm[1], mm[2].replace(/\s+/g, ' ').trim());

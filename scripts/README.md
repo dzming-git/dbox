@@ -135,11 +135,8 @@ python scripts/migrate_operation_log_en.py
 
 ### `fix_video_duration.py` — 一次性修复：duration=1 的错误视频时长
 
-背景：`src/web/main.py` 的 MP4 解析曾把 mvhd version 0 的字节偏移读错（从 20/24 读，实际应为
-12/16），一批视频被写成 `duration=1`。本脚本对 `duration=1` 且磁盘文件存在的记录重算时长并更新。
-库与路径已按现状对齐：库在平台数据区（`databases_dir()/dbox.db`），磁盘路径经
-`resource_index.location` 解析（`Video.local_path` 的同一套）。当前待修记录为 **0 条**——
-它是历史事故的修复工具，留作复发时可用。
+对 `duration=1` 且磁盘文件存在的视频记录重算时长并更新。库取 `databases_dir()/dbox.db`，
+磁盘路径经 `resource_index.location` 解析（与 `Video.local_path` 同源）。
 
 ```bash
 python scripts/fix_video_duration.py --dry-run   # 预演，不写库

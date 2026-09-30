@@ -28,11 +28,7 @@ _INTERNAL_KEY_FILENAME = '.dbox_internal_key'
 
 
 def _internal_key_path():
-    """内部密钥文件路径（extensions_host 侧必须解析到同一份，见 platform_client）。
-
-    ⚠️ 老实现 env 没设就落项目根 data/，把密钥写进源码树；两端各写一份规则也容易走样。
-    统一走 shared.data_paths。
-    """
+    """内部密钥文件路径（extensions_host 侧必须解析到同一份，见 platform_client）。"""
     from shared.data_paths import data_root
     return os.path.join(data_root(), _INTERNAL_KEY_FILENAME)
 

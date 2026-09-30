@@ -32,14 +32,8 @@ _CONFIG_DIR_OVERRIDE = None
 def _ensure_test_isolation():
     """测试隔离：在测试上下文下运行，强制把数据区指到临时目录。
 
-    ⚠️ 为什么（2026-09-18 事故）：某测试 `import main` 后 `db.drop_all()` 曾把生产库
-    整表删空。包级 `tests/__init__.py` 只对 `python -m unittest tests.xxx` 生效
-    （先导入包）；直接 `python tests/xxx.py` 会绕过它。此处在 paths 解析数据目录前、
-    依据通用信号强制隔离，覆盖两种跑法：
-      - `unittest` 在 sys.modules（两种跑法里测试文件都先 import unittest）；
-      - 环境变量 DBOX_TEST_MODE（tests/__init__.py 已设，冗余兜底）；
-      - sys.argv[0] 落在 tests/ 下（即使测试文件未先 import unittest 也能兜住）。
-    只在测试上下文触发；正常启动（服务/NSSM）三个信号皆无，绝不影响生产数据区。
+    判定用通用信号（不依赖调用方先导入包），覆盖 `python -m unittest tests.xxx` 与直接
+    `python tests/xxx.py` 两种跑法；正常启动（服务 / NSSM）不触发。
     """
     in_test = (
         'unittest' in sys.modules

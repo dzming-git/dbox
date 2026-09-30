@@ -236,10 +236,9 @@ def task_stream():
 
             time.sleep(2)
 
-    # ⚠️ 长连接绝不能持有数据库连接（详见 backend/db_guard.py）：
-    # resolve_identity() 里的 User.query 会借出连接，而流式响应不结束就不会归还，
-    # 连接池被占满后全站请求都会排队超时。这里在进入流之前主动归还；
-    # _gen() 内部只用统一任务表的独立 sqlite 连接，不再触碰 SQLAlchemy。
+    # 长连接不能持有数据库连接（见 backend/db_guard.py）：流式响应不结束就不会归还连接，
+    # 连接池占满后全站请求排队超时。这里在进入流之前主动归还；_gen() 只用任务表自己的
+    # sqlite 连接，不再触碰 SQLAlchemy。
     release_db()
 
     return Response(

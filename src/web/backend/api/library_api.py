@@ -529,7 +529,7 @@ def scan_library(library_id):
     """启动资源库扫描（异步，立即返回）。
 
     统一索引源：扫描直接驱动 web 的 Video 表（由 library_watcher 维护），
-    不再依赖 resourced 的 ResourceItem（已于 2026-07-12 废弃，双索引问题根因）。
+    不依赖 resourced 的 ResourceItem（已废弃）。
     """
     try:
         if not runtime.resource_bus:

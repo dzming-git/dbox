@@ -3,15 +3,11 @@
 
 职责：拉起真实浏览器 → 轮询 cookie → 把结果写成 JSON 交给服务。
 
-为什么必须跑在用户会话里（而不是服务里）：
-  1. 浏览器要**出现在用户桌面上**——服务在 Session 0，直接起的窗口用户看不见；
-  2. playwright 只在这里用。实测在服务进程内启动 playwright 会让整个扩展宿主卡住
-     （所有插件接口开始 503）。登录这种边缘功能绝不能具备拖垮宿主的能力，
-     放进独立进程后，它崩了最多是本次登录失败。
+为什么必须跑在用户会话里：浏览器要出现在用户桌面上（服务在 Session 0，起的窗口用户看不见），
+且 playwright 在服务进程内启动会拖住整个扩展宿主；放进独立进程后，它崩了最多是本次登录失败。
 
-为什么不用 playwright.launch() 拉起浏览器：那会带自动化特征（navigator.webdriver
-等），目标站点的人机风控很可能拦截。这里手动拉起真实 Edge/Chrome，只用
-connect_over_cdp 挂上去读 cookie——它就是用户平时用的那个普通浏览器。
+为什么不用 playwright.launch()：那会带自动化特征（navigator.webdriver 等），容易被风控拦。
+这里手动拉起真实 Edge/Chrome，用 connect_over_cdp 挂上去读 cookie。
 """
 
 import os
