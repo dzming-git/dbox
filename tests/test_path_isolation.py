@@ -35,7 +35,14 @@ class TestPathIsolation(unittest.TestCase):
             'import sys; sys.path[:0]=[%r,%r]; sys.argv=["x","main.py"];'
             'import backend.paths as p; print(p.get_user_data_dir())'
         ) % (SRC_WEB, src_root)
-        out = subprocess.run([sys.executable, '-c', code],
-                             capture_output=True, text=True, timeout=30).stdout.strip()
+        # 必须给子进程干净环境：套件模式（-m unittest）下本进程带着 tests/__init__.py 设的
+        # 隔离变量，子进程继承后就不再是「正常上下文」，这条测试也就失去意义。
+        clean_env = {k: v for k, v in os.environ.items()
+                     if k not in ('DBOX_TEST_MODE', 'DBOX_DATA_DIR',
+                                  'DBOX_DATA_ROOT', 'DBOX_USER_CONFIG_DIR', 'DBOX_LOG_DIR')}
+        out = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                             timeout=30, env=clean_env).stdout.strip()
         self.assertTrue(out, '正常上下文解析失败：空输出')
-        self.assertIn('ProgramData', out, '正常上下文未指向真实数据区')
+        self.assertNotIn('dbox_tests_', out, '正常上下文不应落到测试临时目录')
+        expected = 'ProgramData' if sys.platform.startswith('win') else '/var/lib/Dbox'
+        self.assertIn(expected, out, '正常上下文未指向平台数据区')
