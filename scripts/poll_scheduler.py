@@ -44,7 +44,20 @@ import threading
 
 # 项目根目录（脚本位于 scripts/ 下）
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPTS_DIR = os.path.join(PROJECT_ROOT, 'extensions', 'scripts')
+
+
+def _extensions_root():
+    """插件源码根目录（与宿主同一解析入口；本脚本可独立运行，故留一层兜底）。"""
+    try:
+        sys.path.insert(0, os.path.join(PROJECT_ROOT, 'src'))
+        from shared.data_paths import extensions_source_dir
+        return extensions_source_dir()
+    except Exception:
+        # 兜底与 shared.data_paths 的默认值一致：与仓库同级
+        return os.path.join(os.path.dirname(PROJECT_ROOT), 'dbox-extensions')
+
+
+SCRIPTS_DIR = os.path.join(_extensions_root(), 'scripts')
 
 # 调度器自身的短轮询周期（检查哪些脚本到点了）
 SCHEDULER_TICK = 5

@@ -23,6 +23,7 @@ src/web/backend/paths.py（数据/配置区）和 src/liblog/logger.py（日志�
     from shared.data_paths import databases_dir, logs_dir
     _DB_PATH = os.path.join(databases_dir(), 'history.db')
 """
+import json
 import os
 import sys
 
@@ -35,6 +36,9 @@ _TRASH = 'trash'
 _CACHE = 'cache'
 _FEEDBACK_SPOOL = 'feedback_spool'
 _UPLOADS = 'uploads'
+# 插件源码根：默认与源码仓库同级；配置文件名放在配置区
+_EXT_DEFAULT_NAME = 'dbox-extensions'
+_EXT_CONFIG = 'extensions.json'
 INTERNAL_KEY_FILENAME = '.dbox_internal_key'
 
 
@@ -93,6 +97,50 @@ def config_root() -> str:
     if os.path.isdir(public) or _is_writable(public):
         return public
     return os.path.join(_system_data_root(), 'Dbox', 'config')
+
+
+def _repo_root() -> str:
+    """源码仓库根目录（本文件位于 <仓库>/src/shared/）。"""
+    here = os.path.dirname(os.path.abspath(__file__))       # <仓库>/src/shared
+    return os.path.dirname(os.path.dirname(here))           # <仓库>
+
+
+def extensions_source_dir() -> str:
+    """插件**源码**根目录（注意：不是插件数据目录 ``plugins_dir()``）。
+
+    插件各自是独立的 git 仓库，所以源码根默认放在**源码仓库之外**（与仓库同级）——
+    避免「仓库里塞了非源码、再写 .gitignore 把它藏起来」：那样 CI 看不到插件，
+    任何指向插件的工具都会变成必崩的门（X 守卫就是这么坏掉的）。
+
+    优先级：
+      1. 环境变量 DBOX_EXTENSIONS_DIR
+      2. 配置区 ``<config_root()>/extensions.json`` 的 ``{"source_dir": "..."}``
+         （相对路径按源码仓库根解析）
+      3. 默认：与源码仓库同级的 ``dbox-extensions/``；不存在则退回历史上的
+         ``<仓库>/extensions``（迁移期兼容，可后续移除）
+
+    返回的路径不保证存在：调用方按「目录不存在/为空」正常降级（列出 0 个插件）即可。
+    """
+    env = os.environ.get('DBOX_EXTENSIONS_DIR')
+    if env:
+        return os.path.abspath(env)
+    try:
+        with open(os.path.join(config_root(), _EXT_CONFIG), 'r', encoding='utf-8') as f:
+            cfg = json.load(f) or {}
+        d = cfg.get('source_dir')
+        if d:
+            if not os.path.isabs(d):
+                d = os.path.join(_repo_root(), d)
+            return os.path.abspath(d)
+    except Exception:
+        pass
+    primary = os.path.join(os.path.dirname(_repo_root()), _EXT_DEFAULT_NAME)
+    if os.path.isdir(primary):
+        return primary
+    legacy = os.path.join(_repo_root(), 'extensions')
+    if os.path.isdir(legacy):
+        return legacy
+    return primary
 
 
 def logs_dir() -> str:

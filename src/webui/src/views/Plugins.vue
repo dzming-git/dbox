@@ -121,13 +121,13 @@ onMounted(load)
 
     <div class="panel-toolbar">
       <button class="action-btn primary" :disabled="loading" @click="reloadAll">重新扫描</button>
-      <span class="hint">扩展位于 extensions/ 目录；新增或删除目录后点此刷新。</span>
+      <span class="hint">扩展位于「插件源码根」（默认与源码仓库同级的 dbox-extensions/，可用 DBOX_EXTENSIONS_DIR 或配置区 extensions.json 指定）；新增或删除目录后点此刷新。</span>
     </div>
 
     <div v-if="loading" class="loading">加载中...</div>
     <div v-else-if="errMsg" class="err">⚠ {{ errMsg }}</div>
     <div v-else-if="!plugins.length" class="empty">
-      未发现任何扩展。请将插件包放到 extensions/&lt;id&gt;/ 并带 manifest.json。
+      未发现任何扩展。请将插件包放到插件源码根的 &lt;id&gt;/ 下（默认 dbox-extensions/&lt;id&gt;/）并带 manifest.json；若目录在别处，用 DBOX_EXTENSIONS_DIR 或配置区 extensions.json 指定。
     </div>
 
     <div v-else class="plugin-list">

@@ -74,19 +74,21 @@ python scripts/clean_temp_files.py --deep       # 深度清理（更多类型）
 
 ### X 插件的验证网（已迁到插件仓库）
 
-X 专属的契约守卫与黄金路径冒烟**不在本仓库**：它们校验的是 `extensions/x` 的文件，而
-`extensions/` 在本仓库被整层忽略（每个插件是独立 git 仓库），放在这里等于让核心仓库
-替某个插件保管测试床——核心 CI 里那一步从来没能真正跑起来（检出后没有插件文件，
-`x_guard.js` 直接 ENOENT）。现在它们住在插件仓库 `extensions/x` 内：
+X 专属的契约守卫与黄金路径冒烟**不在本仓库**：它们校验的是 X 插件的文件，而插件是独立
+git 仓库、源码位于核心源码仓库之外（默认与仓库同级的 `dbox-extensions/`）。放在这里等于
+让核心仓库替某个插件保管测试床——核心 CI 里那一步从来没能真正跑起来（检出后没有插件文件，
+`x_guard.js` 直接 ENOENT）。现在它们住在插件仓库内：
 
 ```bash
-cd extensions/x
+cd dbox-extensions/x
 node scripts/x_guard.js --offline   # 契约守卫（静态、秒级；去掉 --offline 会多跑一项需 dev 服务的检查）
 node scripts/x_smoke.js             # 黄金路径冒烟（分钟级，需本机 5173/8080/8093 + 真实 X Cookie）
 scripts\x_check.bat                 # 一键跑上面两个
 ```
 
-规范与脚手架也在那边：`extensions/x/docs/VERIFICATION_RULES.md`、`extensions/x/scripts/x_e2e_lib.js`。
+规范与脚手架也在那边：插件仓库的 `docs/VERIFICATION_RULES.md`、`scripts/x_e2e_lib.js`。
+插件源码根的位置可配：环境变量 `DBOX_EXTENSIONS_DIR` → 配置区 `extensions.json` →
+默认 `dbox-extensions/`（与核心仓库同级）。
 
 ### `firewall_manager.bat` — 防火墙端口管理（需管理员）
 ```bat

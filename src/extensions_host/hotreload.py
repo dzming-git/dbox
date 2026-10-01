@@ -35,10 +35,9 @@ _BUSY_TIMEOUT = 600.0
 
 
 def _extensions_dir():
-    """返回插件根目录（与 plugin_loader 一致：项目根/extensions）。"""
-    pkg_dir = os.path.dirname(os.path.abspath(__file__))
-    project_root = os.path.dirname(os.path.dirname(pkg_dir))
-    return os.path.join(project_root, 'extensions')
+    """插件源码根目录（与 plugin_loader 同源：shared.data_paths.extensions_source_dir）。"""
+    from shared.data_paths import extensions_source_dir
+    return extensions_source_dir()
 
 
 def _iter_watch_files(ext_dir):

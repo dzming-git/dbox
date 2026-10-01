@@ -23,13 +23,14 @@ except Exception:  # pragma: no cover
 
 
 def scripts_base_dir():
-    """extensions/ 目录（位于项目根目录下），所有插件平铺于此。
+    """插件源码根目录，所有插件平铺于此（位置由 shared.data_paths 统一解析）。
 
-    本包位于 <root>/src/extensions_host，故从包目录向上 2 级到达项目根。
+    默认与源码仓库同级（``dbox-extensions/``）——插件各是独立 git 仓库，放仓库里只能靠
+    .gitignore 藏起来，CI 也就看不到它们。可用环境变量 DBOX_EXTENSIONS_DIR 或配置区
+    ``<config_root>/extensions.json`` 的 {"source_dir": ...} 覆盖。
     """
-    pkg_dir = os.path.dirname(os.path.abspath(__file__))        # src/extensions_host
-    project_root = os.path.dirname(os.path.dirname(pkg_dir))      # 向上两级 -> 项目根 (dbox)
-    return os.path.join(project_root, 'extensions')
+    from shared.data_paths import extensions_source_dir
+    return extensions_source_dir()
 
 
 def _load_one(ms_dir):

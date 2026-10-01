@@ -98,12 +98,12 @@
 
 ## 7. 涉及持久化键 / 前后端契约的改动：必须跑守卫并贴结果
 
-**规则**：只要改动碰到「持久化键」（`extensions/x/x_keys.json`、`UserState` 键名、
+**规则**：只要改动碰到「持久化键」（插件仓库 `dbox-extensions/x/x_keys.json`、`UserState` 键名、
 localStorage 键名）或「前后端契约」（同一概念在两侧各有一份实现，例如关键词哈希、
 成员列表合并语义），提交前必须跑（**脚本在插件仓库内**，不在本仓库）：
 
 ```bash
-cd extensions/x && node scripts/x_guard.js   # 不可达本机服务时加 --offline
+cd dbox-extensions/x && node scripts/x_guard.js   # 不可达本机服务时加 --offline
 ```
 
 并在 commit message 里贴出**实际输出**（或明确写「本次未跑，原因：…」）。
@@ -114,13 +114,13 @@ cd extensions/x && node scripts/x_guard.js   # 不可达本机服务时加 --off
 产出键必被取回 / 哈希一致 / writers 与写点一致）正是为这些静默断链设的。
 
 **怎么执行**：
-- 新增键：先在 `extensions/x/x_keys.json` 登记（含 `desc` 说明用途与写者），再在插件目录跑
+- 新增键：先在 `dbox-extensions/x/x_keys.json` 登记（含 `desc` 说明用途与写者），再在插件目录跑
   `node scripts/x_guard.js --fix` 同步面板内联块，最后跑一次不带参数确认全绿；
 - 改前后端任一侧的共享算法：跑守卫的哈希/契约项，必须先让它变红（证明它真的在防），
   改完再变绿；
 - CI：门在**插件仓库**——`.github/workflows/guard.yml` 跑 `node scripts/x_guard.js --offline`
-  与 `python -m unittest tests.test_x_contracts`。本仓库的 CI 不跑它：这里拿不到插件文件
-  （`extensions/` 整层被忽略），原先接入的那一步只会 ENOENT 崩掉。
+  与 `python -m unittest tests.test_x_contracts`。本仓库的 CI 不跑它：插件源码在核心源码
+  仓库之外，CI 检出后拿不到插件文件，原先接入的那一步只会 ENOENT 崩掉。
 
 规范的完整说明（两条验证铁律、两个网的使用时机、写断言的经验）见插件仓库
-`extensions/x/docs/VERIFICATION_RULES.md`。
+`dbox-extensions/x/docs/VERIFICATION_RULES.md`。

@@ -4,4 +4,3 @@ src/webui/.vite/
 src/static/dist/
 __pycache__/
 *.py[cod]
-extensions/

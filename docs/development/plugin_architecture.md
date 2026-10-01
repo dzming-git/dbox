@@ -21,10 +21,12 @@
 
 ## 2. 目录结构（压缩包内部）
 
-所有插件**平铺**于 `extensions/` 一级子目录（无 `scripts` 中间层）：
+所有插件**平铺**于「插件源码根」的一级子目录（无 `scripts` 中间层）：
 
 ```
-extensions/                        ← 所有插件的根（框架仅扫描此一级）
+<插件源码根>/                      ← 框架仅扫描此一级
+                                  ← 默认与源码仓库同级：dbox-extensions/
+                                  ← 可用 DBOX_EXTENSIONS_DIR 或配置区 extensions.json 覆盖
 ├── <plugin_id>/                   ← 插件根目录（= 压缩包解压目标）
 │   ├── manifest.json              ← 唯一入口：元信息 + 能力声明
 │   ├── backend/                   ← 插件后端（可选，纯前端插件可无）
@@ -38,14 +40,18 @@ extensions/                        ← 所有插件的根（框架仅扫描此�
 │   │   └── *.yaml
 │   └── requirements.txt           ← 插件私有依赖（可选）
 
-> **注**：`extensions/` 下的每个插件都是自包含目录，插件本体可独立维护、按需放置；框架扫描 `extensions/` 一级子目录即可发现并加载，无需在本仓库登记。
+> **注**：插件源码根下的每个插件都是自包含目录，插件本体可独立维护、按需放置；框架扫描该根的一级子目录即可发现并加载，无需在核心仓库登记（插件各是独立的 git 仓库，物理上放在核心源码仓库**之外**）。
 └── ...
 ```
 
-> **为什么没有 `scripts` 这一层？** 历史上插件曾放在 `extensions/scripts/<id>/`，
-> 但 `extensions` 与 `scripts` 语义重复（都是「扩展/脚本」）。现已扁平化：
-> `extensions/<id>/` 直接一个插件一目录，框架扫描 `extensions/` 一级子目录。
-> `scripts_base_dir()` 返回 `extensions`，不再拼接 `scripts`。
+> **为什么没有 `scripts` 这一层？** 历史上插件曾放在 `<根>/scripts/<id>/`，
+> 但两层语义重复（都是「扩展/脚本」）。现已扁平化：`<根>/<id>/` 一个插件一目录，
+> 框架扫描该根的一级子目录。`scripts_base_dir()` 返回的就是这个根。
+>
+> **根在哪**：`shared.data_paths.extensions_source_dir()` 统一解析——环境变量
+> `DBOX_EXTENSIONS_DIR` → 配置区 `<config_root>/extensions.json` 的 `{"source_dir": …}`
+> → 默认与源码仓库同级的 `dbox-extensions/`。插件不在核心仓库里，`.gitignore` 也就不需要
+> 为它们写规则（历史上那条 `extensions/` 规则正是「把非源码塞进仓库再藏起来」）。
 
 **关键约束**：`backend/` 内的模块**只 import 标准库、第三方库、以及自身目录**，
 **严禁** `import extensions_host`、`import shared`、`import web`、`import manager` 等框架内部包。
