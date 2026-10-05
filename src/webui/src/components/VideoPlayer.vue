@@ -50,6 +50,8 @@ const curIndex = ref(Math.max(0, Math.min(props.initialIndex, props.playlist.len
 
 // ===== 主播放器（正常模式） =====
 const player = ref<HTMLVideoElement | null>(null)
+// 播放舞台（含 video + 手势层 + 控制栏）：全屏作用在它身上，而不是 video 本身
+const stageRef = ref<HTMLDivElement | null>(null)
 const isPlaying = ref(false)
 const isBuffering = ref(false)
 const netSpeed = ref(0) // KB/s
@@ -191,11 +193,29 @@ function formatSpeed(kbps: number): string {
 
 // ===== 全屏 =====
 const isFullscreen = ref(false)
+function requestFullscreenOn(el: Element | null | undefined, onFail?: () => void) {
+  try {
+    const anyEl = el as any
+    const p = anyEl?.requestFullscreen?.()
+    if (p && typeof p.catch === 'function') p.catch(() => { if (onFail) onFail() })
+    else if (!anyEl?.requestFullscreen && onFail) onFail()
+  } catch (_) { if (onFail) onFail() }
+}
 function toggleFullscreen() {
-  const el = player.value
-  if (!el) return
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
-  else el.requestFullscreen?.().catch(() => {})
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return }
+  // 全屏作用于「舞台」而不是 video 本身：video 全屏时同层只有它自己能渲染，手势层、控制栏与
+  // 长按加速提示全都进不去。舞台全屏后它们依然可见可用（既有 .is-fullscreen 样式本来就是
+  // 按「容器全屏」写的）。
+  const stage = stageRef.value
+  if (stage && (stage as any).requestFullscreen) { requestFullscreenOn(stage); return }
+  // 不支持元素全屏的引擎（iOS Safari）：退回原生视频全屏。那里由系统播放器接管，
+  // 页面手势（含长按加速）不可用，属平台限制。
+  const v = player.value as any
+  if (v && typeof v.webkitEnterFullscreen === 'function') {
+    try { v.webkitEnterFullscreen() } catch (_) { /* ignore */ }
+    return
+  }
+  requestFullscreenOn(player.value)
 }
 function onFsChange() {
   isFullscreen.value = !!document.fullscreenElement
@@ -226,6 +246,7 @@ function onGestureStart(e: TouchEvent) {
   touchStartY.value = t.clientY
   touchStartCurrent.value = player.value?.currentTime || 0
   touchMoved.value = false
+  accelBegin(t.clientX, t.clientY)
 }
 function onGestureMove(e: TouchEvent) {
   if (!player.value) return
@@ -233,6 +254,7 @@ function onGestureMove(e: TouchEvent) {
   if (!t) return
   const dx = t.clientX - touchStartX.value
   const dy = t.clientY - touchStartY.value
+  accelMove(t.clientX, t.clientY)   // 先给长按判定看位移，滑动/拖动会取消长按
   if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
   if (Math.abs(dx) > Math.abs(dy)) {
     touchMoved.value = true
@@ -248,6 +270,15 @@ function onGestureMove(e: TouchEvent) {
   }
 }
 function onGestureEnd() {
+  const wasAccel = accelActive.value
+  accelEnd()
+  if (wasAccel) {
+    // 这一下是长按加速，抬起不能被当成「单击切控件 / 双击播放暂停」
+    touchMoved.value = false
+    if (tapTimer) { clearTimeout(tapTimer); tapTimer = null }
+    lastTapTime.value = 0
+    return
+  }
   if (touchMoved.value) {
     if (seekFeedbackTimer) clearTimeout(seekFeedbackTimer)
     seekFeedbackTimer = window.setTimeout(() => { seekFeedbackVisible.value = false }, 500)
@@ -273,6 +304,80 @@ function onGestureEnd() {
     }, 280)
   }
 }
+
+// ===== 长按加速 =====
+// 按住视频表面 LONG_PRESS_MS 后把倍速提到 LONG_PRESS_RATE，松手恢复原倍速。
+// 要覆盖四种形态：普通（非全屏）/ 普通全屏 / 竖屏 / 竖屏横屏全屏。
+// 监听器一律绑在 video 与手势层/轨道上（不绑组件根）：竖屏横屏全屏会把 video 搬进 body 里的
+// 包装节点，DOM 监听器随元素一起走，而绑在组件根上的收不到那些事件。
+const LONG_PRESS_MS = 350         // 按住多久算长按
+const LONG_PRESS_MOVE_TOL = 12    // 未触发前：位移超过它 → 当作滑动/拖动，取消长按
+const LONG_PRESS_HOLD_TOL = 24    // 已触发后：位移超过它 → 取消加速（例如竖屏上滑切下一个）
+const LONG_PRESS_RATE = 2         // 长按期间的倍速
+const accelActive = ref(false)
+let accelTimer: number | null = null
+let accelVideo: HTMLVideoElement | null = null
+let accelRestoreRate = 1
+let accelStartX = 0
+let accelStartY = 0
+let accelSuppressClickUntil = 0   // 长按抬起后浏览器仍会补一次 click，用它吞掉
+
+function accelTarget(): HTMLVideoElement | null {
+  return mode.value === 'portrait' ? slotPlayers.value[PORTRAIT_CUR] : player.value
+}
+function accelBegin(x: number, y: number) {
+  // 同一手势会被多层 handler 看到（video → 竖屏轨道/普通手势层），已在计时或已触发就不再重开
+  if (accelTimer !== null || accelActive.value) return
+  accelStartX = x
+  accelStartY = y
+  accelTimer = window.setTimeout(() => {
+    accelTimer = null
+    const v = accelTarget()
+    // 暂停态不做长按加速：按半天没反应，用户只会以为卡住
+    if (!v || v.paused || v.ended) return
+    accelRestoreRate = v.playbackRate || 1
+    accelVideo = v
+    try { (v as any).preservesPitch = true } catch (_) { /* 老引擎没有这个属性 */ }
+    v.playbackRate = LONG_PRESS_RATE
+    accelActive.value = true
+    syncAccelHint()
+  }, LONG_PRESS_MS)
+}
+function accelMove(x: number, y: number) {
+  if (accelTimer === null && !accelActive.value) return
+  const dx = Math.abs(x - accelStartX)
+  const dy = Math.abs(y - accelStartY)
+  if (accelActive.value) {
+    if (dx > LONG_PRESS_HOLD_TOL || dy > LONG_PRESS_HOLD_TOL) accelEnd()
+    return
+  }
+  if (dx > LONG_PRESS_MOVE_TOL || dy > LONG_PRESS_MOVE_TOL) accelEnd()
+}
+function accelEnd() {
+  if (accelTimer !== null) { window.clearTimeout(accelTimer); accelTimer = null }
+  if (!accelActive.value) return
+  accelActive.value = false
+  accelSuppressClickUntil = Date.now() + 400
+  syncAccelHint()
+  const v = accelVideo
+  accelVideo = null
+  if (v) { try { v.playbackRate = accelRestoreRate || 1 } catch (_) { /* 元素已销毁 */ } }
+}
+// 竖屏横屏全屏的包装是 JS 动态建的裸节点，提示用 data 属性 + CSS ::after 驱动（不加节点）
+function syncAccelHint() {
+  const w = portraitFsWrapper.value
+  if (!w) return
+  if (accelActive.value) w.setAttribute('data-accelerating', String(LONG_PRESS_RATE))
+  else w.removeAttribute('data-accelerating')
+}
+// video 自身的绑定：普通全屏（画面上没有手势层）与竖屏横屏全屏（video 被搬出轨道）都靠它
+function onVideoTouchStart(e: TouchEvent) { const t = e.touches[0]; if (t) accelBegin(t.clientX, t.clientY) }
+function onVideoTouchMove(e: TouchEvent) { const t = e.touches[0]; if (t) accelMove(t.clientX, t.clientY) }
+function onVideoTouchEnd() { accelEnd() }
+// 鼠标长按（PC）：与触屏同一套判定
+function onVideoMouseDown(e: MouseEvent) { if (e.button === 0) accelBegin(e.clientX, e.clientY) }
+function onDocMouseMove(e: MouseEvent) { accelMove(e.clientX, e.clientY) }
+function onDocMouseUp() { accelEnd() }
 
 // ===== 竖屏模式（抖音式纵向 feed · 完整互动 UI） =====
 const portraitDragY = ref(0)
@@ -323,19 +428,22 @@ const PORTRAIT_SWIPE_THRESHOLD = 60
 function onPortraitTouchStart(e: TouchEvent) {
   const t = e.touches[0]
   if (!t) return
+  accelBegin(t.clientX, t.clientY)
   portraitTouchStartY = t.clientY
   portraitViewportH.value = window.innerHeight
   portraitDragging.value = true
   portraitTransition.value = false
 }
 function onPortraitTouchMove(e: TouchEvent) {
-  if (!portraitDragging.value || portraitSwitching.value) return
   const t = e.touches[0]
   if (!t) return
+  accelMove(t.clientX, t.clientY)
+  if (!portraitDragging.value || portraitSwitching.value) return
   const dy = t.clientY - portraitTouchStartY
   portraitDragY.value = dy
 }
 async function onPortraitTouchEnd() {
+  accelEnd()
   if (!portraitDragging.value) return
   if (portraitSwitching.value) { portraitDragging.value = false; return }
   portraitDragging.value = false
@@ -463,6 +571,7 @@ function onPortraitEnded() {
 }
 // 单击切控件显隐 / 双击点赞
 function onPortraitTap() {
+  if (Date.now() < accelSuppressClickUntil) return   // 长按加速抬起后浏览器补的那次 click
   if (portraitMoreOpen.value) { portraitMoreOpen.value = false; return }
   const now = Date.now()
   if (now - portraitLastTap.value < 300) {
@@ -544,9 +653,13 @@ function enterLandscapeFromPortrait() {
   wrapper.appendChild(el)
   document.body.appendChild(wrapper)
   portraitFsWrapper.value = wrapper
-  el.requestFullscreen().catch(() => { restorePortraitVideo() })
+  // 全屏包装容器（而不是 video 本身）：video 全屏时同层只有它能渲染，长按加速提示进不去。
+  // 退出时由 onFsChange → restorePortraitVideo 把 video 还原回竖屏轨道。
+  if ((wrapper as any).requestFullscreen) requestFullscreenOn(wrapper, restorePortraitVideo)
+  else requestFullscreenOn(el, restorePortraitVideo)
 }
 function restorePortraitVideo() {
+  accelEnd()   // 退出全屏时若正按着，先把倍速还原
   const wrapper = portraitFsWrapper.value
   const origParent = portraitFsOriginalParent.value
   if (wrapper) {
@@ -592,6 +705,7 @@ watch(
 
 // 切换视频源时重置状态
 watch(curIndex, () => {
+  accelEnd()   // 换片：先把上一条的倍速还原
   isPlaying.value = false
   isBuffering.value = false
   netSpeed.value = 0
@@ -615,15 +729,21 @@ onBeforeUnmount(() => {
   if (portraitUiHideTimer) window.clearTimeout(portraitUiHideTimer)
   if (doubleLikeTimer) window.clearTimeout(doubleLikeTimer)
   if (portraitTapTimer) window.clearTimeout(portraitTapTimer)
+  accelEnd()
+  if (accelTimer !== null) { window.clearTimeout(accelTimer); accelTimer = null }
   restorePortraitVideo()
   document.removeEventListener('fullscreenchange', onFsChange)
+  document.removeEventListener('mousemove', onDocMouseMove)
+  document.removeEventListener('mouseup', onDocMouseUp)
   if (mode.value === 'portrait') exitPortraitMode()
 })
 document.addEventListener('fullscreenchange', onFsChange)
+document.addEventListener('mousemove', onDocMouseMove)
+document.addEventListener('mouseup', onDocMouseUp)
 </script>
 
 <template>
-  <div class="video-player" :class="{ 'is-fullscreen': isFullscreen, 'mode-portrait': mode === 'portrait' }">
+  <div ref="stageRef" class="video-player" :class="{ 'is-fullscreen': isFullscreen, 'mode-portrait': mode === 'portrait' }">
     <template v-if="mode === 'normal'">
       <video
         ref="player"
@@ -647,6 +767,11 @@ document.addEventListener('fullscreenchange', onFsChange)
         @playing="onPlaying"
         @ended="onEnded"
         @dblclick="toggleFullscreen"
+        @touchstart="onVideoTouchStart"
+        @touchmove="onVideoTouchMove"
+        @touchend="onVideoTouchEnd"
+        @touchcancel="onVideoTouchEnd"
+        @mousedown="onVideoMouseDown"
       ></video>
 
       <!-- 缓冲转圈 + 网速 -->
@@ -664,6 +789,7 @@ document.addEventListener('fullscreenchange', onFsChange)
         @touchend="onGestureEnd"
       ></div>
       <div v-if="isTouchMode && seekFeedbackVisible" class="seek-feedback">{{ seekFeedbackText }}</div>
+      <div v-if="accelActive" class="accel-hint">▶▶ {{ LONG_PRESS_RATE }}x</div>
 
       <!-- 移动端控制栏 -->
       <div v-if="isMobile" class="mobile-controls" :class="{ hidden: !showControls }" @click.stop>
@@ -694,6 +820,7 @@ document.addEventListener('fullscreenchange', onFsChange)
     <!-- 竖屏沉浸模式：Teleport 到 body 避免裁剪 -->
     <Teleport to="body">
       <div class="portrait-mode" v-if="mode === 'portrait'" @click="onPortraitTap">
+        <div v-if="accelActive" class="accel-hint">▶▶ {{ LONG_PRESS_RATE }}x</div>
         <div
           class="portrait-track"
           :class="{ dragging: portraitDragging, animating: portraitTransition }"
@@ -725,6 +852,11 @@ document.addEventListener('fullscreenchange', onFsChange)
                 @playing="() => { if (i === PORTRAIT_CUR) onPortraitPlaying() }"
                 @ended="() => { if (i === PORTRAIT_CUR) onPortraitEnded() }"
                 @click.stop="onPortraitTap"
+                @touchstart="onVideoTouchStart"
+                @touchmove="onVideoTouchMove"
+                @touchend="onVideoTouchEnd"
+                @touchcancel="onVideoTouchEnd"
+                @mousedown="onVideoMouseDown"
               ></video>
 
               <!-- 仅当前槽渲染控制层：作为轨道子节点随 translateY 一起滑动 -->
@@ -1196,12 +1328,28 @@ document.addEventListener('fullscreenchange', onFsChange)
   pointer-events: none;
 }
 .portrait-fs-wrapper {
+  position: fixed;
+  inset: 0;
   width: 100vw;
   height: 100vh;
   background: #000;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+/* 这个包装是 JS 动态建的裸节点，长按提示只能用 data 属性 + ::after 驱动（不加额外节点） */
+.portrait-fs-wrapper[data-accelerating]::after {
+  content: '▶▶ ' attr(data-accelerating) 'x';
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.66);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
 }
 .portrait-fs-wrapper video {
       width: 100%;
@@ -1229,4 +1377,35 @@ document.addEventListener('fullscreenchange', onFsChange)
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* 全屏作用于舞台容器（而不是 video 本身）：容器全屏时铺满屏幕、去掉圆角 */
+.video-player:fullscreen {
+  border-radius: 0;
+  width: 100%;
+  height: 100%;
+}
+.video-player:fullscreen .video-el { max-height: 100%; }
+/* 长按加速提示：普通模式与竖屏模式各放一份，都定位在各自的定位上下文右上角 */
+.accel-hint {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.66);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  pointer-events: none;
+}
+/* 长按期间别触发系统的长按选中/呼出菜单 */
+.video-el,
+.portrait-video {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
 </style>
