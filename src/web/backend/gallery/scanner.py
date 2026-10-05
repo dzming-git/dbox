@@ -120,6 +120,69 @@ def _dir_has_image_children(folder: str) -> bool:
     return False
 
 
+def gallery_exists(dirpath: str) -> bool:
+    """该目录是否已经是库里的图集。
+
+    按「路径」判定，够快也够用（真正入库仍由内容指纹去重，所以误判只会让导入变成更新）。
+    只能查 ResourceIndex.location：Gallery.folder_path 是 property（不是列），
+    拿它做 SQL 过滤会直接抛「type 'property' is not supported」。
+    """
+    try:
+        from core.models import db, ResourceIndex
+    except Exception:
+        return False
+    key = os.path.abspath(dirpath)
+    try:
+        ri = db.session.query(ResourceIndex.id).filter(
+            ResourceIndex.kind == 'gallery_folder',
+            db.func.lower(ResourceIndex.location) == key.lower()).first()
+        return ri is not None
+    except Exception:
+        return False
+
+
+def list_gallery_candidates(root: str, recursive=True, min_pages=2, max_depth=6):
+    """列出 root 下所有「够格当一本图集」的目录（判定口径与 scan_library_galleries 完全一致）。
+
+    判定：直接子文件里图片数 >= min_pages，且自身不含「带图片的子目录」——后一条是为了把
+    「分类目录」和「一本图集」分开（含图片子目录的目录交给子目录各自成集）。
+    返回 [{path, title, image_count, exists}]，供导入界面预览用。
+    """
+    out = []
+    root = os.path.abspath(root)
+    dirs = []
+    if recursive:
+        base_depth = root.rstrip(os.sep).count(os.sep)
+        for cur, _sub, _files in os.walk(root):
+            if (cur.rstrip(os.sep).count(os.sep) - base_depth) > max_depth:
+                continue
+            dirs.append(cur)
+    else:
+        dirs.append(root)
+    for d in dirs:
+        images = _list_images(d)
+        if len(images) < min_pages:
+            continue
+        # 与 scan_library_galleries 的判定逐字一致：只有当「子目录里没有任何带图的目录」时，
+        # 本目录才算一本图集；否则它是分类目录，让子目录各自成集。
+        # 注意 _dir_has_image_children(x) 的语义是「x 目录下直接有图片文件」。
+        try:
+            subdirs = [x for x in os.listdir(d) if os.path.isdir(os.path.join(d, x))]
+        except Exception:
+            subdirs = []
+        if any(_dir_has_image_children(os.path.join(d, sd)) for sd in subdirs):
+            continue
+        out.append({
+            'path': d,
+            'title': os.path.basename(d.rstrip(os.sep)) or d,
+            'image_count': len(images),
+            'exists': gallery_exists(d),
+        })
+    # 用简单字符串排序：_natural_key 返回 int/str 混合列表，目录名混杂时比较会 TypeError
+    out.sort(key=lambda x: (x['title'] or '').lower())
+    return out
+
+
 def _sync_pages(gallery, pages):
     """重建某图集的页面记录（简单可靠；图集页变动时数量不多，开销可接受）。"""
     from core.models import db, GalleryPage

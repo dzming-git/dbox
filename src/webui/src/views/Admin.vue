@@ -345,9 +345,18 @@ const libraryDetailImportErrors = ref<string[]>([])
 // 扫描进度反馈（正在扫描哪个文件夹、已发现几个）
 const libraryDetailScanInfo = ref<{ folder: string; index: number; total: number; found: number } | null>(null)
 // 扫描完成后的汇总（共多少、多少新、多少已存在）
-const libraryDetailScanSummary = ref<{ total: number; newCount: number; existCount: number } | null>(null)
+const libraryDetailScanSummary = ref<{
+  total: number; newCount: number; existCount: number
+  galleryTotal?: number; galleryNewCount?: number
+} | null>(null)
 // 扫描过程中各文件夹的失败原因（如路径不存在/无权限），用于向用户解释为什么是 0
 const libraryDetailScanErrors = ref<{ folder: string; message: string }[]>([])
+// 图集候选（按目录）与已勾选的图集；视频按「文件」、图集按「目录」，两者分开维护
+const libraryDetailGalleries = ref<any[]>([])
+const libraryDetailSelectedGalleries = ref<string[]>([])
+// 整库图集扫描（把磁盘上已存在、但还没入库的图集收进来）
+const galleryScanning = ref(false)
+const galleryScanMessage = ref('')
 
 // 当前展开的资源库对象
 const currentLibrary = computed(() => {
@@ -366,6 +375,8 @@ const enterLibraryDetail = async (lib: any) => {
   // 切换资源库时清空上一库的扫描缓存与状态，避免串库显示旧数据
   libraryDetailFileCache.value = {}
   libraryDetailSelectedFiles.value = []
+  libraryDetailGalleries.value = []
+  libraryDetailSelectedGalleries.value = []
   libraryDetailScanSummary.value = null
   libraryDetailScanInfo.value = null
   libraryDetailImporting.value = false
@@ -392,6 +403,8 @@ const leaveLibraryDetail = () => {
   expandedLibraryId.value = null
   libraryDetailFileCache.value = {}
   libraryDetailSelectedFiles.value = []
+  libraryDetailGalleries.value = []
+  libraryDetailSelectedGalleries.value = []
   libraryDetailImporting.value = false
 }
 
@@ -418,7 +431,9 @@ const scanDetailFolder = async (folderKey?: string) => {
     }
 
     const seenPaths = new Set<string>()
+    const seenGalleryPaths = new Set<string>()
     const allResults: any[] = []
+    const allGalleries: any[] = []
     const folderResults: Record<string, any[]> = {}
     let scannedCount = 0
 
@@ -441,15 +456,24 @@ const scanDetailFolder = async (folderKey?: string) => {
           recursive: true
         }, { timeout: 900000 }) as any
 
-        if (scanRes.success && scanRes.data?.videos) {
+        if (scanRes && scanRes.success) {
           const fKey = getFolderKey(folder)
-          if (!folderResults[fKey]) folderResults[fKey] = []
-
-          for (const v of scanRes.data.videos) {
-            if (!seenPaths.has(v.path)) {
-              seenPaths.add(v.path)
-              allResults.push(v)
-              folderResults[fKey].push(v)
+          const vids = scanRes.data?.videos || []
+          if (vids.length) {
+            if (!folderResults[fKey]) folderResults[fKey] = []
+            for (const v of vids) {
+              if (!seenPaths.has(v.path)) {
+                seenPaths.add(v.path)
+                allResults.push(v)
+                folderResults[fKey].push(v)
+              }
+            }
+          }
+          // 图集是「目录」不是「文件」，与视频分开收集
+          for (const g of (scanRes.data?.galleries || [])) {
+            if (!seenGalleryPaths.has(g.path)) {
+              seenGalleryPaths.add(g.path)
+              allGalleries.push(g)
             }
           }
         } else if (scanRes && scanRes.success === false) {
@@ -476,21 +500,27 @@ const scanDetailFolder = async (folderKey?: string) => {
 
     const newCount = allResults.filter((v: any) => !v.exists).length
     const existCount = allResults.filter((v: any) => v.exists).length
+    const galleryNew = allGalleries.filter((g: any) => !g.exists)
 
     // 记录汇总，并在扫描结果区展示，便于一键导入
-    libraryDetailScanSummary.value = { total: allResults.length, newCount, existCount }
-    // 默认全选所有新视频，省去手动勾选这一步
+    libraryDetailScanSummary.value = {
+      total: allResults.length, newCount, existCount,
+      galleryTotal: allGalleries.length, galleryNewCount: galleryNew.length
+    }
+    // 默认全选所有新视频与新图集，省去手动勾选这一步
     libraryDetailSelectedFiles.value = allResults.filter((v: any) => !v.exists).map((v: any) => v.path)
+    libraryDetailGalleries.value = allGalleries
+    libraryDetailSelectedGalleries.value = galleryNew.map((g: any) => g.path)
 
-    if (allResults.length === 0) {
+    if (allResults.length === 0 && allGalleries.length === 0) {
       if (libraryDetailScanErrors.value.length > 0) {
         const msgs = libraryDetailScanErrors.value.map((e) => `${e.folder}：${e.message}`).join('；')
-        showToast(`扫描完成但 0 个视频，${libraryDetailScanErrors.value.length} 个文件夹访问失败：${msgs}`)
+        showToast(`扫描完成但 0 个资源，${libraryDetailScanErrors.value.length} 个文件夹访问失败：${msgs}`)
       } else {
-        showToast('扫描完成：未发现视频文件')
+        showToast('扫描完成：未发现视频或图集')
       }
     } else {
-      showToast(`扫描完成：共 ${allResults.length} 个视频（${newCount} 个新视频，${existCount} 个已存在）`)
+      showToast(`扫描完成：${allResults.length} 个视频（${newCount} 新）、${allGalleries.length} 个图集（${galleryNew.length} 新）`)
     }
   } catch (error: any) {
     console.error('扫描失败:', error)
@@ -579,13 +609,18 @@ const getFolderLabel = (folder: any) => {
   return parts[parts.length - 1] || path || '(未知)'
 }
 
-// 全选/取消全选
+// 全选/取消全选（当前文件夹的新视频 + 本次扫描到的全部新图集）
 const detailToggleSelectAll = () => {
   const files = libraryDetailCurrentFiles.value.filter((v: any) => !v.exists)
-  if (libraryDetailSelectedFiles.value.length === files.length) {
+  const gals = libraryDetailGalleries.value.filter((g: any) => !g.exists)
+  const allSelected = libraryDetailSelectedFiles.value.length === files.length
+    && libraryDetailSelectedGalleries.value.length === gals.length
+  if (allSelected) {
     libraryDetailSelectedFiles.value = []
+    libraryDetailSelectedGalleries.value = []
   } else {
     libraryDetailSelectedFiles.value = files.map((v: any) => v.path)
+    libraryDetailSelectedGalleries.value = gals.map((g: any) => g.path)
   }
 }
 
@@ -596,6 +631,16 @@ const detailToggleFile = (path: string) => {
     libraryDetailSelectedFiles.value.splice(idx, 1)
   } else {
     libraryDetailSelectedFiles.value.push(path)
+  }
+}
+
+// 切换单个图集（目录）选择
+const detailToggleGallery = (path: string) => {
+  const idx = libraryDetailSelectedGalleries.value.indexOf(path)
+  if (idx > -1) {
+    libraryDetailSelectedGalleries.value.splice(idx, 1)
+  } else {
+    libraryDetailSelectedGalleries.value.push(path)
   }
 }
 
@@ -3193,7 +3238,7 @@ onUnmounted(() => {
       <BaseModal
         class="import-modal"
         :visible="!!expandedLibraryId"
-        :title="(currentLibrary?.name || '资源库') + ' · 导入视频'"
+        :title="(currentLibrary?.name || '资源库') + ' · 导入资源'"
         :subtitle="currentLibrary?.description"
         max-width="820px"
         :close-on-mask="true"
@@ -3227,7 +3272,9 @@ onUnmounted(() => {
             <span class="scan-summary-text">
               扫描完成：共 <b>{{ libraryDetailScanSummary.total }}</b> 个视频，
               <b class="new-count">{{ libraryDetailScanSummary.newCount }}</b> 个新视频，
-              {{ libraryDetailScanSummary.existCount }} 个已存在
+              {{ libraryDetailScanSummary.existCount }} 个已存在<span v-if="libraryDetailScanSummary.galleryTotal">；共
+              <b>{{ libraryDetailScanSummary.galleryTotal }}</b> 个图集，
+              <b class="new-count">{{ libraryDetailScanSummary.galleryNewCount || 0 }}</b> 个新图集</span>
             </span>
           </div>
 
@@ -3271,7 +3318,7 @@ onUnmounted(() => {
           <!-- 扫描中 -->
           <div v-if="(libraryDetailScanning || libraryDetailImporting) && !libraryDetailCurrentFiles.length" class="loading-state">
             <div class="loading-spinner"></div>
-            <span v-if="libraryDetailImporting" class="scan-progress">正在导入视频...</span>
+            <span v-if="libraryDetailImporting" class="scan-progress">正在导入...</span>
             <span v-else-if="libraryDetailScanInfo" class="scan-progress">正在扫描：{{ libraryDetailScanInfo.folder }}</span>
             <span v-else class="scan-progress">正在准备扫描...</span>
           </div>
@@ -3309,34 +3356,76 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <!-- 图集：按目录（与视频分开列出，一眼能看出「这是图集不是视频」） -->
+          <div v-if="libraryDetailGalleries.length > 0" class="scan-results gallery-results">
+            <div class="gallery-section-title">
+              🖼️ 发现 {{ libraryDetailGalleries.length }} 个图集
+              （新 {{ libraryDetailGalleries.filter((g: any) => !g.exists).length }} 个，
+              已存在 {{ libraryDetailGalleries.filter((g: any) => g.exists).length }} 个）
+            </div>
+            <div class="video-list import-video-list">
+              <div
+                v-for="g in libraryDetailGalleries"
+                :key="g.path"
+                :class="['video-item', { selected: libraryDetailSelectedGalleries.includes(g.path), existing: g.exists }]"
+                @click="!g.exists && detailToggleGallery(g.path)"
+              >
+                <div class="video-checkbox">
+                  <input
+                    v-if="!g.exists"
+                    type="checkbox"
+                    :checked="libraryDetailSelectedGalleries.includes(g.path)"
+                    @click.stop
+                    @change="detailToggleGallery(g.path)"
+                  />
+                  <span v-else class="exists-badge">已存在</span>
+                </div>
+                <div class="video-info">
+                  <div class="video-title">{{ g.title }}</div>
+                  <div class="video-meta">
+                    <span>📁 {{ g.path }}</span>
+                    <span>🖼️ {{ g.image_count }} 张</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- 未扫描引导 -->
-          <div v-else-if="!libraryDetailScanning && !libraryDetailImporting && libraryDetailFolders.length > 0 && !libraryDetailFileCache[libraryDetailFolderKey]" class="empty-state">
+          <div v-else-if="!libraryDetailScanning && !libraryDetailImporting && libraryDetailFolders.length > 0 && !libraryDetailFileCache[libraryDetailFolderKey] && libraryDetailGalleries.length === 0" class="empty-state">
             <div class="empty-icon">📂</div>
             <div class="empty-text">点击上方“扫描”按钮开始扫描</div>
-            <div class="empty-hint">将扫描 {{ libraryDetailFolderKey === '__all__' ? '所有关联文件夹' : '当前文件夹' }} 中的视频文件</div>
+            <div class="empty-hint">将扫描 {{ libraryDetailFolderKey === '__all__' ? '所有关联文件夹' : '当前文件夹' }} 中的视频与图集</div>
           </div>
         </div>
 
         <template #footer>
-          <!-- 底部固定操作条：全选 + 已选数 + 导入 同处一行 -->
-          <div class="import-action-bar" v-if="libraryDetailCurrentFiles.length > 0">
+          <!-- 底部固定操作条：全选 + 已选数 + 导入 同处一行（视频与图集一起算） -->
+          <div class="import-action-bar" v-if="libraryDetailCurrentFiles.length > 0 || libraryDetailGalleries.length > 0">
             <label class="checkbox-label select-all">
               <input
                 type="checkbox"
-                :checked="libraryDetailSelectedFiles.length > 0 && libraryDetailSelectedFiles.length === libraryDetailCurrentFiles.filter((v: any) => !v.exists).length"
+                :checked="(libraryDetailSelectedFiles.length > 0 || libraryDetailSelectedGalleries.length > 0)
+                  && libraryDetailSelectedFiles.length === libraryDetailCurrentFiles.filter((v: any) => !v.exists).length
+                  && libraryDetailSelectedGalleries.length === libraryDetailGalleries.filter((g: any) => !g.exists).length"
                 @change="detailToggleSelectAll"
               />
-              <span>{{ libraryDetailSelectedFiles.length === libraryDetailCurrentFiles.filter((v: any) => !v.exists).length ? '取消全选' : '全选' }}</span>
+              <span>{{
+                libraryDetailSelectedFiles.length === libraryDetailCurrentFiles.filter((v: any) => !v.exists).length
+                && libraryDetailSelectedGalleries.length === libraryDetailGalleries.filter((g: any) => !g.exists).length
+                  ? '取消全选' : '全选'
+              }}</span>
             </label>
             <span class="selected-count">
-              已选择 {{ libraryDetailSelectedFiles.length }} / {{ libraryDetailCurrentFiles.filter((v: any) => !v.exists).length }} 个新视频
+              已选择 {{ libraryDetailSelectedFiles.length }} 个新视频<span v-if="libraryDetailGalleries.length">、{{ libraryDetailSelectedGalleries.length }} 个新图集</span>
             </span>
             <button
               class="action-btn primary large"
               @click="detailImportVideos"
-              :disabled="libraryDetailImporting || libraryDetailSelectedFiles.length === 0"
+              :disabled="libraryDetailImporting || (libraryDetailSelectedFiles.length === 0 && libraryDetailSelectedGalleries.length === 0)"
             >
-              {{ libraryDetailImporting ? '导入中...' : `导入 ${libraryDetailSelectedFiles.length} 个视频` }}
+              {{ libraryDetailImporting ? '导入中...'
+                : `导入 ${libraryDetailSelectedFiles.length} 个视频${libraryDetailGalleries.length ? ` / ${libraryDetailSelectedGalleries.length} 个图集` : ''}` }}
             </button>
           </div>
         </template>
@@ -8745,5 +8834,6 @@ input:checked + .slider:before {
   }
 }
 
+      .gallery-section-title { padding: 8px 2px 4px; font-size: 13px; font-weight: 600; color: var(--text-secondary, #888); }
 </style>
 

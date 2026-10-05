@@ -855,6 +855,15 @@ def scan_folder():
                         'existing_id': existing.id if existing else None
                     })
         
+        # 图集候选：与 backend/gallery/scanner.py 的入库口径完全一致（直接用它的判定函数），
+        # 避免出现「预览里有、导入后却没有」的不一致。含图片子目录的目录不算一本图集。
+        galleries = []
+        try:
+            from backend.gallery.scanner import list_gallery_candidates
+            galleries = list_gallery_candidates(folder_path, recursive=recursive)
+        except Exception as e:
+            log.debug('WARN', f'图集候选扫描失败: {e}')
+
         # 按文件名排序
         videos.sort(key=lambda x: x['filename'])
         
@@ -864,7 +873,11 @@ def scan_folder():
                 'videos': videos,
                 'total': len(videos),
                 'new_count': len([v for v in videos if not v['exists']]),
-                'existing_count': len([v for v in videos if v['exists']])
+                'existing_count': len([v for v in videos if v['exists']]),
+                'galleries': galleries,
+                'gallery_total': len(galleries),
+                'gallery_new_count': len([g for g in galleries if not g['exists']]),
+                'gallery_existing_count': len([g for g in galleries if g['exists']]),
             }
         })
         
@@ -873,25 +886,28 @@ def scan_folder():
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @bp.route('/api/admin/import-videos', methods=['POST'])
+@bp.route('/api/admin/import-resources', methods=['POST'])
 @admin_required
 def import_videos():
-    """批量导入视频到指定资源库
-    
+    """批量导入视频与图集到指定资源库
+
     请求参数:
-    - library_id: 目标资源库ID（可选，默认导入到主数据库）
+    - library_id: 目标资源库ID（必须指定）
     - videos: 视频列表，每个视频包含:
         - path: 视频文件路径
         - title: 标题（可选，默认使用文件名）
         - description: 描述（可选）
         - tags: 标签列表（可选）
+    - galleries: 图集目录列表（字符串路径，或含 path 的对象），复用图集扫描的入库逻辑
     - skip_existing: 是否跳过已存在的视频（默认true）
     - default_tags: 默认标签（可选）
-    
+
     返回:
-    - imported: 成功导入的数量
-    - skipped: 跳过的数量
-    - failed: 失败的数量
+    - imported / skipped / failed: 视频计数
+    - galleries_added / galleries_updated / galleries_failed: 图集计数
     - errors: 错误信息列表
+
+    路由别名 /api/admin/import-resources 语义更准（本接口同时吃视频与图集），保留旧路径兼容。
     """
     try:
         # 导入的资源归属 root（id=1），管理员对所有资源有权限
@@ -900,11 +916,15 @@ def import_videos():
         data = request.get_json()
         library_id = data.get('library_id')  # 必须指定有效的资源库ID
         videos = data.get('videos', [])
+        # 图集目录：允许传字符串路径，也允许传 {path: ...} 对象
+        galleries = [g.get('path') if isinstance(g, dict) else g
+                     for g in (data.get('galleries') or [])]
+        galleries = [g for g in galleries if g]
         skip_existing = data.get('skip_existing', True)
         default_tags = data.get('default_tags', runtime.app_config.get('default_tags', []))
 
-        if not videos:
-            return jsonify({'success': False, 'message': '请选择要导入的视频'}), 400
+        if not videos and not galleries:
+            return jsonify({'success': False, 'message': '请选择要导入的视频或图集'}), 400
 
         # 验证资源库：必须指定有效的激活资源库
         if not library_id:
@@ -968,22 +988,47 @@ def import_videos():
                 failed += 1
                 log.debug('ERROR', f"导入视频失败: {e}")
         
+        # 图集：复用唯一入库路径 scan_library_galleries(specific_paths=...)。
+        # 该函数按内容指纹去重、已存在则更新页数与路径、并同步 GalleryPage，
+        # 所以「导入」对图集是幂等的（重复导入同一目录 = 更新，不会产生第二本）。
+        gallery_added = gallery_updated = gallery_failed = 0
+        if galleries:
+            try:
+                from backend.gallery.scanner import scan_library_galleries
+                res = scan_library_galleries(library_id, runtime.app,
+                                             specific_paths=galleries, log=log)
+                if res.get('success'):
+                    gallery_added = int(res.get('added') or 0)
+                    gallery_updated = int(res.get('updated') or 0)
+                else:
+                    gallery_failed = len(galleries)
+                    errors.append(f"导入图集失败: {res.get('message') or '未知原因'}")
+            except Exception as e:
+                gallery_failed = len(galleries)
+                errors.append(f'导入图集失败: {e}')
+                log.debug('ERROR', f"导入图集失败: {e}")
+
         db.session.commit()
-        
+
         return jsonify({
             'success': True,
             'data': {
                 'imported': imported,
                 'skipped': skipped,
                 'failed': failed,
-                'errors': errors[:10]  # 只返回前10个错误
+                'errors': errors[:10],  # 只返回前10个错误
+                'galleries_added': gallery_added,
+                'galleries_updated': gallery_updated,
+                'galleries_failed': gallery_failed,
             },
-            'message': f'成功导入 {imported} 个视频，跳过 {skipped} 个，失败 {failed} 个'
+            'message': (f'成功导入 {imported} 个视频'
+                        + (f'、{gallery_added + gallery_updated} 个图集' if galleries else '')
+                        + f'，跳过 {skipped} 个，失败 {failed + gallery_failed} 个')
         })
-        
+
     except Exception as e:
         db.session.rollback()
-        log.debug('ERROR', f"批量导入视频失败: {e}")
+        log.debug('ERROR', f"批量导入视频/图集失败: {e}")
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @bp.route('/api/admin/browse-folders', methods=['GET'])

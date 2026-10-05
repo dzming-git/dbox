@@ -465,6 +465,17 @@ if __name__ == '__main__':
     # 端口单实例守卫：防止生产服务 + 开发模式手动启动双实例抢 8080
     from port_guard import guard_port
     guard_port(host, port)
+
+    # 文件夹变动监听：此前只在「保存扫描配置 / 新增文件夹」时才会被启动，
+    # 服务重启后就再也不监听（表现为「自动监听文件夹变化没法用了」）。
+    # 放后台线程：监控器启动时会先跑一次启动补齐，不能挡住 8080 开始监听。
+    def _boot_library_watchers():
+        try:
+            _restart_library_watchers()
+        except Exception as e:
+            log.debug('ERROR', f'启动资源库文件夹监控失败: {e}')
+
+    threading.Thread(target=_boot_library_watchers, daemon=True, name='library-boot').start()
     tls_cfg = app_config.get('tls', {}) or {}
     tls_port = int(tls_cfg.get('port', 8443)) if isinstance(tls_cfg, dict) else 8443
     # 开发模式不做 TLS（避免与调试器/热重载冲突）；生产模式按配置启用 HTTPS

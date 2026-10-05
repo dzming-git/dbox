@@ -155,32 +155,35 @@ def start_scan_all(mode='incremental', owner_id=None):
         should_stop = _cancel_watcher(task_id)
         try:
             from core.models import ResourceLibrary
+            # 整个循环都必须待在应用上下文里：scan_library 内部自带 app_context，
+            # 但任务表读写（_update_task_quiet / _finish_task_quiet）没有，一出版本就抛
+            # 「Working outside of application context」，表现为「全量同步失败」。
             with runtime.app.app_context():
                 libs = ResourceLibrary.query.filter_by(is_active=True).all()
-            total = len(libs)
-            _library_scan_all_progress['total'] = total
-            for i, lib in enumerate(libs, 1):
-                if should_stop():
-                    _library_scan_all_progress.update({
-                        'status': 'cancelled',
-                        'message': f'{label}已取消（已完成 {i - 1}/{total} 个资源库）',
-                    })
-                    _finish_task_quiet(task_id, STATUS_CANCELLED,
-                                       detail=f'用户取消，已完成 {i - 1}/{total} 个资源库')
-                    return
-                try:
-                    watcher.scan_library(lib.id, mode=mode, should_stop=should_stop)
-                except Exception as e:
-                    log.debug('ERROR', f'扫描库 {lib.id} 失败: {e}')
-                progress = int(i / total * 100) if total else 100
-                _library_scan_all_progress['done'] = i
-                _library_scan_all_progress['message'] = f'已同步 {i}/{total} 个资源库'
-                _update_task_quiet(task_id, progress=progress, stage=f'{i}/{total}',
-                                   detail=f'已同步 {i}/{total} 个资源库')
-            done_msg = f'{label}完成，共处理 {total} 个资源库'
-            _library_scan_all_progress.update({'status': 'done', 'message': done_msg})
-            _finish_task_quiet(task_id, STATUS_COMPLETED, progress=100,
-                               stage='完成', detail=done_msg)
+                total = len(libs)
+                _library_scan_all_progress['total'] = total
+                for i, lib in enumerate(libs, 1):
+                    if should_stop():
+                        _library_scan_all_progress.update({
+                            'status': 'cancelled',
+                            'message': f'{label}已取消（已完成 {i - 1}/{total} 个资源库）',
+                        })
+                        _finish_task_quiet(task_id, STATUS_CANCELLED,
+                                           detail=f'用户取消，已完成 {i - 1}/{total} 个资源库')
+                        return
+                    try:
+                        watcher.scan_library(lib.id, mode=mode, should_stop=should_stop)
+                    except Exception as e:
+                        log.debug('ERROR', f'扫描库 {lib.id} 失败: {e}')
+                    progress = int(i / total * 100) if total else 100
+                    _library_scan_all_progress['done'] = i
+                    _library_scan_all_progress['message'] = f'已同步 {i}/{total} 个资源库'
+                    _update_task_quiet(task_id, progress=progress, stage=f'{i}/{total}',
+                                       detail=f'已同步 {i}/{total} 个资源库')
+                done_msg = f'{label}完成，共处理 {total} 个资源库'
+                _library_scan_all_progress.update({'status': 'done', 'message': done_msg})
+                _finish_task_quiet(task_id, STATUS_COMPLETED, progress=100,
+                                   stage='完成', detail=done_msg)
         except Exception as e:
             msg = f'同步失败: {e}'
             _library_scan_all_progress.update({
@@ -366,3 +369,6 @@ def _initial_library_scan():
         log.maintenance('INFO', '启动全量扫描已完成')
     except Exception as e:
         log.debug('ERROR', f'启动全量扫描失败: {e}')
+
+
+
