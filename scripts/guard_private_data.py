@@ -14,18 +14,43 @@
 某一行确实是「必须出现的示例」时，在该行加注释 `guard-allow` 显式放行（留痕，便于复核）。
 
 装成 pre-commit 钩子（每个仓各装一次，钩子本身不入库）：把下面内容存成
-`<仓库>/.git/hooks/pre-commit`（LF 换行）即可：::
+`<仓库>/.git/hooks/pre-commit`（**LF 换行**，CRLF 会让 sh 报 bad interpreter）即可：::
 
     #!/bin/sh
+    # 两个必踩的坑（都是实测出来的）：
+    #  1) Windows 上 git rev-parse 可能返回反斜杠路径，而 sh 的 dirname 不认反斜杠 →
+    #     「向上找脚本」的循环会走到 C: 后永不等于 /，于是 git commit **永久卡住**
+    #     （无输出、无报错）。先归一成 POSIX 路径，并给循环加个上限。
+    #  2) 有的机器上 command -v python 命中的是 Windows 商店占位程序
+    #     （%LOCALAPPDATA%/Microsoft/WindowsApps/python*.exe），执行它会挂住 → 过滤掉。
     p=$(git rev-parse --show-toplevel 2>/dev/null)
-    while [ -n "$p" ] && [ "$p" != "/" ]; do
+    p=$(cd "$p" 2>/dev/null && pwd)
+    n=0
+    while [ -n "$p" ] && [ "$p" != "/" ] && [ "$n" -lt 12 ]; do
       if [ -f "$p/scripts/guard_private_data.py" ]; then
-        PY=$(command -v python || command -v python3); [ -n "$PY" ] || exit 0
-        exec "$PY" "$p/scripts/guard_private_data.py"
+        for c in py python3 python; do
+          BIN=$(command -v "$c" 2>/dev/null | grep -v WindowsApps)
+          [ -n "$BIN" ] || continue
+          if [ "$c" = py ]; then exec "$BIN" -3 "$p/scripts/guard_private_data.py"; fi
+          exec "$BIN" "$p/scripts/guard_private_data.py"
+        done
+        echo "[guard] 未找到可用的 Python 解释器，已跳过提交前守卫" >&2
+        exit 0
       fi
       p=$(dirname "$p")
+      n=$((n + 1))
     done
     exit 0
+
+同一个文件再加上 `--msg-file "$1"` 存成 `commit-msg` 钩子（两者内容同源，只差一个参数；
+**两个都要装** —— 只装 pre-commit 时，提交信息里的真实信息仍会漏过，而且 commit-msg
+若是旧版会继续挂在那个死循环上）。
+
+注意：插件仓已搬成与核心仓**同级**的目录（不再是核心仓的子目录），所以「向上找」在这类仓里
+永远找不到本脚本 → 钩子会安静跳过检查。要给这些仓装上守卫，需把循环替换成显式路径
+（在本地钩子里写绝对路径没问题：钩子本身不入库，不进守卫的扫描范围）：::
+
+    exec "<核心仓>/scripts/guard_private_data.py" --msg-file "$1"
 
 退出码：0 通过；1 发现疑似泄露（提交会被拒绝）。
 """
