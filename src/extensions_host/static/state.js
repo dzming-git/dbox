@@ -485,6 +485,21 @@
       // 极矮的条目按比例放宽，否则它永远选不中
       return Math.min(ANCHOR_MIN_VISIBLE, Math.max(16, (h || 0) * 0.35));
     }
+    // 锚点可携带插件字段：锚点只记「哪条 + 卡内偏移」时，那条一旦被各级缓存淘汰
+    //（插件的条数上限 / 服务端的按天缓存都有淘汰），恢复端就既找不到卡、也反查不出它
+    // 属于哪个数据分区，只能退回列表顶端（表现为「隔几天不打开，续读位置失效」）。
+    // opts.anchorExtra(anchor) 返回的对象会被并入锚点，随锚点一起持久化（本机 + 服务端）。
+    function _withExtra(o) {
+      if (!o || typeof opts.anchorExtra !== 'function') return o;
+      try {
+        var ex = opts.anchorExtra(o);
+        if (ex && typeof ex === 'object') {
+          for (var k in ex) { if (Object.prototype.hasOwnProperty.call(ex, k)) o[k] = ex[k]; }
+        }
+      } catch (_) {}
+      return o;
+    }
+
     function capture() {
       var c = cont();
       if (!c) return null;
@@ -498,13 +513,13 @@
         // 可见高度 = 条目与容器可视区的交集
         var visH = Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top);
         if (visH < _anchorMinVisible(r.height)) {
-          if (!fb && r.bottom > cr.top + 4) fb = { id: String(id), offset: r.top - cr.top, at: Date.now() };
+          if (!fb && r.bottom > cr.top + 4) fb = _withExtra({ id: String(id), offset: r.top - cr.top, at: Date.now() });
           continue;
         }
         // offset 语义见 restoreOnce：scrollTop = 条目位置 - offset，即条目顶边落在
         // 容器顶边下方 offset px。已滚入条目内部时 r.top < cr.top → offset 为负 →
         // 恢复时定位到条目内部（而非条目顶部），条内阅读进度得以保留。
-        return { id: String(id), offset: r.top - cr.top, at: Date.now() };
+        return _withExtra({ id: String(id), offset: r.top - cr.top, at: Date.now() });
       }
       return fb;
     }
