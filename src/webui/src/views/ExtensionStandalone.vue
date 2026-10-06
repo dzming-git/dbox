@@ -94,6 +94,37 @@ function subPathOf(): string {
   return p.slice(prefix.length).replace(/^\/+/, '').replace(/\/+$/, '')
 }
 
+/**
+ * 主站专属的 query 参数：描述的是核心站点自己的视图状态，与「打开哪个插件」无关。
+ *
+ * mode 是首页的媒体类型 tab（Home.vue 写 ?mode=video|gallery|mixed|text）。它会跟着 URL
+ * 到处跑（复制链接、收藏、浏览器历史、从首页视频流点进详情页…），所以详情页与播放页都各自
+ * 手工 `delete q.mode` 兜过它。扩展全屏页此前既不清理、又原样转发给面板，于是一旦被带进来
+ * 就永远挂在地址栏上（用户反馈「mode=video 怎么到处都是」）。
+ * 这里统一剥掉：既不进地址栏，也不下发给面板；插件自己的深链参数（如 f_search）照旧保留。
+ */
+const HOST_ONLY_QUERY_KEYS = ['mode']
+function hostQuery(q: Record<string, any> | undefined): Record<string, string> {
+  const src = q || {}
+  const out: Record<string, string> = {}
+  for (const k of Object.keys(src)) {
+    if (HOST_ONLY_QUERY_KEYS.indexOf(k) >= 0) continue
+    out[k] = String((src as any)[k])
+  }
+  return out
+}
+
+/** 用「已清洗的 query」拼出完整路径字符串（含 hash）。 */
+function locWithQuery(path: string, hash: string): string {
+  const q = hostQuery(route.query as any)
+  const qs = Object.keys(q).length
+    ? '?' + Object.keys(q)
+        .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(q[k])}`)
+        .join('&')
+    : ''
+  return path + qs + (hash || '')
+}
+
 /** 向面板补注入 token/模式/路由 query（每次都读最新 token，避免 401） */
 function pushRuntime() {
   if (!getPanelIframe(extId)) return
@@ -105,7 +136,8 @@ function pushRuntime() {
   // 子路径 + query + hash 合成**一条**消息下发，理由见 pushRoute 的注释。
   const msg: any = { type: 'DBOX_ROUTE', subPath: subPathOf() }
   if (route.hash) msg.hash = route.hash
-  if (route.query && Object.keys(route.query).length) msg.query = { ...route.query }
+  const q = hostQuery(route.query as any)
+  if (Object.keys(q).length) msg.query = q
   postToPanel(extId, msg)
 }
 
@@ -127,13 +159,7 @@ function syncHash(hash: string, replace: boolean) {
   // 编码串本身，于是「拿编码后的文字再搜一次」，搜索结果随之改变。
   // 传完整路径字符串可绕过该编码：Vue Router 解析字符串时对 # 之后直接
   // slice、不再编码，从而保证 hash 字节级原样落到地址栏。
-  const q = route.query || {}
-  const qs = Object.keys(q).length
-    ? '?' + Object.keys(q)
-        .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(String((q as any)[k]))}`)
-        .join('&')
-    : ''
-  const loc = route.path + qs + h
+  const loc = locWithQuery(route.path, h)
   if (replace) router.replace(loc)
   else router.push(loc)
 }
@@ -241,6 +267,12 @@ function onExitFullscreen(e: Event) {
 onMounted(async () => {
   offMsg = onPanelMessage(handleMsg)
   window.addEventListener('dbox-ext-exit-fullscreen', onExitFullscreen as EventListener)
+  // URL 自愈：地址栏里若带着主站专属参数（如 ?mode=video），先把它去掉再加载。
+  // 走完整路径字符串形式，避免 Vue Router 对 hash 二次编码（见 syncHash 的注释）。
+  try {
+    const cleaned = locWithQuery(route.path, route.hash || '')
+    if (cleaned !== route.fullPath) router.replace(cleaned)
+  } catch { /* 极端路径下拼装失败就按原样加载，不影响功能 */ }
   await load()
 })
 
