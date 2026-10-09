@@ -120,15 +120,22 @@ dbox/
 
 无需管理员、不写注册表、不依赖 NSSM，整个目录可随文件夹搬迁。
 
-1. 安装后端依赖（Flask、pyzmq、watchdog 等）。**默认用系统 Python**——NSSM 服务注册的就是它
-   （`scripts/install.py`），所以不需要在仓库里建虚拟环境：
+1. 安装后端依赖（Flask、pyzmq、watchdog 等）。**用服务将要使用的那个解释器来装，并装到它的
+   机器级 site-packages**（本机服务跑在 `C:\Python314\python.exe`；解析规则唯一出处：
+   `scripts/runtime_python.py`）：
    ```bat
-   python -m pip install -r requirements.txt
+   C:\Python314\python.exe -m pip install --ignore-installed -r requirements.txt
+   python scripts\install.py --prod
    ```
-   如需虚拟环境隔离，请建在仓库之外（例如工作路径下的 `_work\venv`）。
-   注意：NSSM 服务以 LocalSystem 运行，**看不到用户级 site-packages**（`pip install --user` 装的包
-   服务读不到，表现为功能静默降级，例如服务管理页所有状态显示 `unknown` 而不报错）——依赖要装在
-   机器级 site-packages（`<Python 安装目录>\Lib\site-packages`），或把服务指向仓库外的 venv。
+   两条硬规则，都是实测踩出来的（2026-10-09「环境不唯一」故障）：
+   * **不要把服务指向 venv。** 用 venv 解释器注册服务，会另起一个跑在 venv 的 base_prefix 上的
+     worker，而那里看不到 venv 的包（venv 默认 `include-system-site-packages=false`）→ 插件缺
+     依赖、功能静默降级。实测：extensions 宿主缺 `x_client_transaction`，X 搜索被拒 404，
+     却报成「反爬令牌失效 / Cookie 失效」。
+   * **不要用 `pip install --user`。** NSSM 服务以 LocalSystem 运行，看不到用户级
+     site-packages —— 包看着装好了、服务却 import 不到。实测：`beautifulsoup4` 与 `pywin32`
+     只在 `%APPDATA%\Python\Python314\site-packages`，导致 X 的令牌生成失败（连服务管理页也会因
+     此把所有状态显示成 `unknown` 而不报错）。装到机器级即可。
 2. 安装前端依赖：
    ```bat
    cd src\webui

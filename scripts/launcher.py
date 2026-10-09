@@ -61,13 +61,17 @@ except Exception:
 
 
 def _venv_python() -> str:
-    if IS_WINDOWS:
-        cand = ROOT / 'venv' / 'Scripts' / 'python.exe'
-    else:
-        cand = ROOT / 'venv' / 'bin' / 'python'
-    if cand.exists():
-        return str(cand)
-    return sys.executable
+    """服务子进程使用的解释器（唯一出处见 scripts/runtime_python；2026-10-09 起不再寻找 venv）。
+
+    原本只认 `<ROOT>/venv`，本机 venv 实际在仓库外的 `_work\\venv`（README 推荐的
+    位置）→ 查找落空后回退到 sys.executable，于是在系统 Python 下跑启动器时，
+    所有服务都会用系统解释器起来（看不到 venv 的依赖）。
+    """
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from runtime_python import resolve_service_python
+    return resolve_service_python(ROOT, log=_log)
 
 
 # ============================================================
@@ -238,7 +242,18 @@ def cmd_status():
     print('=' * 60)
     print(f'  项目根目录 : {ROOT}')
     print(f'  Python     : {_venv_python()}')
-    print(f'  venv 存在  : { (ROOT / "venv").exists() }')
+    # 不再报告「venv 存在」：服务不该跑在 venv 里（见 runtime_python 模块头 ①），
+    # 改为报告当前解释器是否处于 venv、以及关键包是否被用户级 site-packages 遮蔽。
+    try:
+        scripts_dir = str(Path(__file__).resolve().parent)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from runtime_python import is_in_venv, shadowed_by_user_site, user_site_dir
+        print(f'  在 venv 内 : {is_in_venv()}   (服务不应跑在 venv 里)')
+        _sh = shadowed_by_user_site()
+        print(f'  用户级遮蔽 : {_sh if _sh else "无"}   ({user_site_dir()})')
+    except Exception as e:  # pragma: no cover - 状态检查不该因自检失败而中断
+        print(f'  运行时自检 : 不可用 ({e})')
     import socket
     for svc in SERVICES:
         entry = ROOT / svc['entry']

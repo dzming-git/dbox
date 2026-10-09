@@ -25,20 +25,28 @@ DESCRIPTION = 'Dbox 用户管理服务 - 负责用户增删改查和认证'
 THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 SRC_DIR = os.path.dirname(os.path.dirname(THIS_DIR))  # 项目根目录
 USER_MAIN = os.path.join(SRC_DIR, 'src', 'user', 'main.py')
-VENV_PYTHON = os.path.join(SRC_DIR, 'venv', 'Scripts', 'python.exe')
+# 解释器不再硬编码（<repo>/venv 在本机并不存在，venv 实际在仓库外的 _work\venv）；
+# 统一由 scripts/runtime_python 解析，见 get_paths()。
 
 
 def get_paths():
-    """获取各种路径"""
-    # dbox 服务实际运行在系统 Python（依赖装在那里，启动会 re-exec 到系统 Python）。
-    # 直接用系统 Python 注册 NSSM，避免每个服务额外 spawn 一个 venv 监督进程（实例冗余）。
-    if sys.prefix != sys.base_prefix:
-        python_exe = os.path.join(sys.base_prefix, 'python.exe')
-    else:
-        python_exe = sys.executable
+    """获取各种路径。
+
+    解释器统一由 `scripts/runtime_python` 决策：用**当前解释器**（依赖装在哪就用哪），
+    可用 DBOX_PYTHON 覆盖；发现「在 venv 内」或「关键包只在用户级」会报警。
+
+    历史教训（2026-10-09 修复）：此处原本是「若在 venv 中就回退到 sys.base_prefix」，
+    注释称「服务实际运行在系统 Python、依赖装在那里」。该前提不成立 —— 依赖冻结在 venv
+    里，而 venv 的 include-system-site-packages=false，用基底解释器启动的服务看不到
+    venv 的包（实测导致 extensions 宿主缺 x_client_transaction → X 搜索 404）。
+    """
+    _scripts_dir = os.path.join(SRC_DIR, 'scripts')
+    if _scripts_dir not in sys.path:
+        sys.path.insert(0, _scripts_dir)
+    from runtime_python import resolve_service_python
 
     return {
-        'python': python_exe,
+        'python': resolve_service_python(SRC_DIR),
         'script': USER_MAIN,
         'cwd': SRC_DIR,
     }

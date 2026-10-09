@@ -271,15 +271,24 @@ def record_install_info(source_dir: Path) -> dict:
 
 
 def find_python_exe() -> str:
-    """查找可用的 Python 可执行文件（用于注册 NSSM 服务）。
+    """查找服务应使用的 Python 可执行文件（用于注册 NSSM 服务）。
 
-    注意：dbox 服务实际运行在系统 Python（依赖装在那里，启动时也会 re-exec 到系统
-    Python）。直接用系统 Python 注册 NSSM，可避免每个服务额外 spawn 一个 venv 监督
-    进程（实例冗余、进程数翻倍）。若当前处于 venv，则回退到其 base（系统）Python。
+    统一交给 `scripts/runtime_python` 决策：用**当前解释器**（即你在哪个解释器里装好了
+    依赖，就用它跑安装），可用 `DBOX_PYTHON` 覆盖；发现「在 venv 内」或「关键包只装在
+    用户级 site-packages」会**报警**。
+
+    历史教训（2026-10-09 修复）：此处原本是「若当前处于 venv，则回退到 base（系统）
+    Python」，注释称「服务实际跑在系统 Python、依赖装在那里」。该前提不成立，且后来
+    反向的「一律用 venv」也不成立 —— **venv 注册的服务会另起一个跑在 venv 的
+    base_prefix 上的 worker，那里看不到 venv 的包**（实测缺 x_client_transaction 与 bs4
+    → X 搜索被拒 404）。另一条：服务以 LocalSystem 运行，看不到用户级 site-packages。
+    详见 runtime_python 模块头部说明。
     """
-    if sys.prefix != sys.base_prefix:
-        return str(Path(sys.base_prefix) / 'python.exe')
-    return sys.executable
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from runtime_python import resolve_service_python
+    return resolve_service_python(SOURCE_DIR, log=log.warning)
 
 
 def find_nssm() -> str | None:

@@ -44,21 +44,32 @@ dbox/
 
 ## 安装服务
 
+> **优先用 `scripts/install.py` 注册服务**（一次装全 16 个，并自动写入正确的解释器）：
+> ```bash
+> python scripts/install.py --prod
+> ```
+> 下面的手工 NSSM 命令仅作参考。**解释器填服务实际使用的那个（本机 `C:\Python314\python.exe`）**，
+> 且依赖要装到它的机器级 site-packages。**不要填 venv 里的 python**：实测用 venv 解释器注册
+> 服务会另起一个跑在 venv 的 base_prefix 上的 worker，那里看不到 venv 的包（功能静默降级）；
+> 也不要依赖 `pip install --user` 装的包 —— 服务以 LocalSystem 运行，看不到用户级
+> site-packages。（2026-10-09「环境不唯一」故障即由这两条引发。）
+> 解释器解析的唯一出处是 `scripts/runtime_python.py`。
+
 ```bash
-# 安装Web服务
-nssm install dbox-web "C:\Python311\python.exe" "<项目根>\web.py"
+# 安装Web服务（<venv> 换成项目 venv，例如 ..\_work\venv）
+nssm install dbox-web "<venv>\Scripts\python.exe" "<项目根>\src\web\main.py"
 nssm set dbox-web AppDirectory "<项目根>"
 nssm set dbox-web DisplayName "Dbox Web服务"
 nssm set dbox-web Start SERVICE_AUTO_START
 
 # 安装缩略图服务（通过 ServiceBus 总线）
-nssm install dbox-thumbnail "C:\Python311\python.exe" "<项目根>\configs\services\thumbnaild.py"
+nssm install dbox-thumbnail "<venv>\Scripts\python.exe" "<项目根>\configs\services\thumbnaild.py"
 nssm set dbox-thumbnail AppDirectory "<项目根>"
 nssm set dbox-thumbnail DisplayName "Dbox 缩略图服务"
 nssm set dbox-thumbnail Start SERVICE_AUTO_START
 
 # 安装服务总线代理
-nssm install dbox-bus "C:\Python311\python.exe" "<项目根>\configs\services\busbroker.py"
+nssm install dbox-bus "<venv>\Scripts\python.exe" "<项目根>\configs\services\busbroker.py"
 nssm set dbox-bus AppDirectory "<项目根>"
 nssm set dbox-bus DisplayName "Dbox 服务总线"
 nssm set dbox-bus Start SERVICE_AUTO_START

@@ -18,15 +18,25 @@ import subprocess
 # 路径设置
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(_THIS_DIR))
-_VENV_PYTHON = os.path.join(_PROJECT_ROOT, 'venv', 'Scripts', 'python.exe')
+# 解释器不再硬编码（<repo>/venv 在本机并不存在，venv 实际在仓库外的 _work\venv）；
+# 统一由 scripts/runtime_python 解析，见 get_python()。
 _SERVICE_ENTRY = os.path.join(_PROJECT_ROOT, 'src', 'system', 'main.py')
 
 
 def get_python():
-    """获取 Python 解释器路径（优先系统 Python，避免实例冗余）"""
-    if sys.prefix != sys.base_prefix:
-        return os.path.join(sys.base_prefix, 'python.exe')
-    return sys.executable
+    """获取 Python 解释器路径：用**当前解释器**（依赖装在哪就用哪）。
+
+    历史教训（2026-10-09 修复）：此处原本是「若在 venv 中就回退到 sys.base_prefix」，
+    注释称「优先系统 Python，避免实例冗余」。该前提不成立，且反向的「一律用 venv」
+    同样不成立 —— **venv 注册的服务会另起一个跑在 venv 的 base_prefix 上的 worker，
+    那里看不到 venv 的包**（实测缺 x_client_transaction 与 bs4 → X 搜索被拒 404）。
+    解释器解析统一收敛到 scripts/runtime_python。
+    """
+    _scripts_dir = os.path.join(_PROJECT_ROOT, 'scripts')
+    if _scripts_dir not in sys.path:
+        sys.path.insert(0, _scripts_dir)
+    from runtime_python import resolve_service_python
+    return resolve_service_python(_PROJECT_ROOT)
 
 
 def run_nssm(args):

@@ -1,14 +1,27 @@
 # Dbox 运行依赖（含各 NSSM 服务与插件后端）
 #
-# 说明：本文件是当前可用虚拟环境（dbox\venv，Python 3.11）的完整冻结，
-# 含传递依赖，目的是让环境可被原样重建。安装：
-#     python -m venv venv
-#     .\venv\Scripts\python.exe -m pip install -r requirements.txt
+# 说明：本文件是运行依赖清单，目的是让环境可被原样重建。
 #
-# 新增依赖请装到 venv 后重新冻结：
-#     .\venv\Scripts\python.exe -m pip freeze | findstr /v "^pip==" /v "^setuptools=="
+# **服务不要跑在 venv 里，依赖也不要装到用户级 site-packages。** 两条都是实测踩出来的
+# （2026-10-09「环境不唯一」故障，解析规则唯一出处见 `scripts/runtime_python.py`）：
+#   ① 用 venv 解释器注册服务，会另起一个跑在 venv 的 base_prefix 上的 worker，而那里
+#      看不到 venv 的包（venv 默认 include-system-site-packages=false）→ 插件缺依赖、
+#      功能静默降级。本机实测：extensions 宿主缺 x_client_transaction，X 搜索被拒 404。
+#   ② NSSM 服务以 LocalSystem 运行，看不到「用户级」site-packages。本机实测：
+#      beautifulsoup4 / pywin32 只在 %APPDATA%\Python\Python314\site-packages，
+#      服务里 import 不到（连 bs4 都缺 → X 令牌生成失败）。
+# 因此：服务用**非 venv**的解释器（本机 = C:\Python314\python.exe），依赖装到它的
+# **机器级** site-packages，即 `python -m pip install --ignore-installed <包>`（不要加 --user）。
 #
-# 注：服务（dbox-extensions 等）用的是 venv 内的解释器，不是系统 python。
+# ⚠ 待办：本清单当前冻结自 `_work\venv`(3.11)，而服务实际跑在 `C:\Python314`(3.14)，
+#   两侧版本存在差异（如 flask 3.0.0 vs 3.1.3）。请从**服务实际使用的解释器**重新冻结，把清单对齐。
+#
+# 安装（venv 建在仓库之外，例如工作路径下的 _work\venv；README「方式一」有同款说明）：
+#     python -m venv ..\_work\venv
+#     ..\_work\venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+# 新增依赖请装到该 venv 后重新冻结：
+#     ..\_work\venv\Scripts\python.exe -m pip freeze | findstr /v "^pip==" /v "^setuptools=="
 
 Authlib==1.6.9
 bcrypt==5.0.0
