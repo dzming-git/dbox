@@ -8,6 +8,7 @@
 """
 
 import os
+import hashlib
 import random
 import threading
 from datetime import datetime, timezone
@@ -602,6 +603,77 @@ def _gallery_folder_images(ri):
                   key=_natural_key)
 
 
+# ---------------------------------------------------------------------------
+# 图片缩略图（帖子流 / 网格用）
+#
+# 背景（2026-10-10）：图集页面此前一律按**原图**发送 —— 实测抽样均 1.2MB、中位 892KB、
+# 最大 13MB；而帖子流的图片网格会把「≤9 页的图集」逐张展开，于是一个帖子要拉 10MB 级
+# 原图，滚动时浏览器不断解码/回收图片，表现为「上下滑动特别卡顿」。
+# 这里给 /resource-file 加 ?w= 参数：按宽生成并**缓存**降采样 JPEG，网格用小图、
+# 点开看原图。生成失败一律**回退原图**（绝不因为缩略图让图片打不开）。
+# 缓存目录沿用视频缩略图的约定（<DATA_DIR>/thumbnails）。键含源文件大小与 mtime，
+# 源图变更即自动失效。
+# ---------------------------------------------------------------------------
+_IMG_THUMB_MAX_W = 1600          # 上限，别把它当免费转码服务用
+_IMG_THUMB_QUALITY = 82
+_img_thumb_lock = threading.Lock()
+
+
+def _img_thumb_root():
+    try:
+        from backend.paths import DATA_DIR
+        return os.path.join(DATA_DIR, 'thumbnails', 'img')
+    except Exception:
+        return os.path.join(os.path.expanduser('~'), '.dbox', 'imgthumb')
+
+
+def _img_thumb_path(fp, w):
+    try:
+        st = os.stat(fp)
+        key = '%s|%d|%d|%d' % (fp, st.st_size, int(st.st_mtime), w)
+    except OSError:
+        return None
+    h = hashlib.sha1(key.encode('utf-8', 'replace')).hexdigest()
+    return os.path.join(_img_thumb_root(), str(w), h[:2], h + '.jpg')
+
+
+def _make_img_thumb(fp, w):
+    """生成（或命中）降采样缩略图并返回其路径；任何失败返回 None，由调用方回退原图。"""
+    out = _img_thumb_path(fp, w)
+    if not out:
+        return None
+    if os.path.isfile(out):
+        return out
+    try:
+        from PIL import Image
+    except Exception:
+        log.warning('未安装 Pillow，无法生成图片缩略图，回退原图')
+        return None
+    with _img_thumb_lock:
+        if os.path.isfile(out):        # 并发下可能已被别的线程生成好
+            return out
+        try:
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            im = Image.open(fp)
+            # JPEG 可就着 draft 按比例解码，避免为了缩略图把整张大图解进内存
+            try:
+                im.draft('RGB', (w, w))
+            except Exception:
+                pass
+            if im.mode not in ('RGB', 'L'):
+                im = im.convert('RGB')
+            if im.width > w:
+                h = max(1, round(im.height * w / im.width))
+                im = im.resize((w, h), Image.LANCZOS)
+            tmp = out + '.tmp'
+            im.save(tmp, 'JPEG', quality=_IMG_THUMB_QUALITY, optimize=True)
+            os.replace(tmp, out)
+            return out
+        except Exception:
+            log.warning('生成图片缩略图失败（回退原图）file=%s w=%s', fp, w, exc_info=True)
+            return None
+
+
 @gallery_bp.route('/resource-file/<int:rid>/<int:idx>', methods=['GET'])
 def serve_resource_file(rid, idx):
     try:
@@ -647,6 +719,19 @@ def serve_resource_file(rid, idx):
             abort(403)
         if not os.path.isfile(fp):
             abort(404)
+        # ?w=NNN：给网格/列表用的降采样缩略图。生成失败或没带参数时一律按原图发送，
+        # 保证「图片一定能看到」优先于「省流量」。
+        try:
+            w = int(request.args.get('w') or 0)
+        except (TypeError, ValueError):
+            w = 0
+        if w > 0:
+            thumb = _make_img_thumb(fp, min(w, _IMG_THUMB_MAX_W))
+            if thumb:
+                resp = send_file(thumb, mimetype='image/jpeg')
+                # 派生数据，可长缓存：滚动时不再反复回源（源图变了靠文件名里的 mtime 失效）
+                resp.headers['Cache-Control'] = 'public, max-age=604800'
+                return resp
         return send_file(fp, mimetype=_image_mimetype(fp))
     except HTTPException:
         raise
