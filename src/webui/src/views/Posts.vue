@@ -71,11 +71,12 @@ const withToken = (url: string): string => {
 }
 
 // 网格用的小图：图集页面原图实测均 ~1.2MB（中位 892KB、最大 13MB），帖子网格里
-// 逐张展开会把上下滑动拖成卡顿。只有 /resource-file/ 支持 ?w=（后端按宽降采样并缓存），
-// 其它 URL 原样返回。
+// 逐张展开会把上下滑动拖成卡顿。这两个路由支持 ?w=（后端按宽降采样并缓存），
+// 其余 URL 原样返回。
 const GRID_IMG_W = 480
+const THUMB_CAPABLE_PREFIXES = ['/resource-file/', '/gallery-cover/']
 const withGridW = (url: string): string => {
-  if (!url || !url.startsWith('/resource-file/')) return url
+  if (!url || !THUMB_CAPABLE_PREFIXES.some((p) => url.startsWith(p))) return url
   const sep = url.includes('?') ? '&' : '?'
   return `${url}${sep}w=${GRID_IMG_W}`
 }
@@ -83,7 +84,7 @@ const gridSrc = (url: string): string => withToken(withGridW(url))
 
 // 灯箱要看原图：把网格用的 w= 去掉（其余参数保留）
 const fullSrc = (url: string): string => {
-  if (!url || !url.includes('/resource-file/')) return url
+  if (!url) return url
   const [path, query = ''] = url.split('?')
   const kept = query.split('&').filter((p) => p && !p.startsWith('w='))
   return kept.length ? `${path}?${kept.join('&')}` : path

@@ -8,7 +8,7 @@ from core.models import Gallery
 from core.models import Text
 from core.models import Post
 from core.models import (
-    STATUS_DRAFT, STATUS_PUBLISHED, POST_STATUSES,
+    STATUS_DRAFT, STATUS_PUBLISHED, POST_STATUSES, POST_INLINE_MAX_IMAGES,
 )
 from core.models import ResourceModeMembership
 from sqlalchemy import or_
@@ -72,7 +72,11 @@ def get_posts():
             continue
         if _user_can_read_post(p, allowed_libs):
             visible.append(p)
-    return jsonify({'posts': [d.to_dict(resolve=True) for d in visible], 'total': len(visible)})
+    # 列表页：内联图片只发网格预览要用的那几张（详情页 /api/posts/<id> 仍走全量）。
+    # 此前每个引用都全量内联图集所有页，实测把响应拖到 ~1s / 192KB，而前端根本不用。
+    return jsonify({'posts': [d.to_dict(resolve=True, inline_images=POST_INLINE_MAX_IMAGES)
+                              for d in visible],
+                    'total': len(visible)})
 
 @bp.route('/api/posts', methods=['POST'])
 @auth_required

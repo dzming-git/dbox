@@ -87,7 +87,9 @@ function toMediaItem(refItem: any) {
         images: refItem.images,
         title: p.title || '图片',
         caption: p.caption || '',
-        pageCount: refItem.images.length,
+        // 页数以后端给的 page_count 为准：列表接口为了省流量只内联前若干张，
+        // 拿 images.length 当页数会显示偏小
+        pageCount: (refItem as any).page_count || refItem.images.length,
       }
     }
     const isVideo = refItem.kind === 'video_file'

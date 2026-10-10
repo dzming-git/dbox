@@ -7,15 +7,23 @@ import { useUserStore } from '../stores/userStore'
  * 为受资源库权限保护的封面/缩略图地址追加 token 查询参数。
  * JWT 登录模式下浏览器原生 <img> 请求无法携带 Authorization 头，
  * /thumbnail/、/gallery-cover/ 等接口需要 token 才能访问非公开库资源。
+ *
+ * 顺带给图集封面加 ?w=（卡片小图用降采样版本）：/gallery-cover/ 直接发第一页原图，
+ * 实测均 ~1.2MB / 最大 13MB，列表里逐张加载会明显拖慢滚动。/thumbnail/ 是视频缩略图，
+ * 本身就是小图，不加宽度。
  */
-export function withThumbToken(url?: string | null): string {
+export function withThumbToken(url?: string | null, width = 480): string {
   if (!url) return '/placeholder.jpg'
-  const token = useUserStore().token
-  if (token && (url.startsWith('/thumbnail/') || url.startsWith('/gallery-cover/'))) {
-    const sep = url.includes('?') ? '&' : '?'
-    return url + sep + 'token=' + token
+  let out = url
+  if (out.startsWith('/gallery-cover/')) {
+    out += (out.includes('?') ? '&' : '?') + 'w=' + width
   }
-  return url
+  const token = useUserStore().token
+  if (token && (out.startsWith('/thumbnail/') || out.startsWith('/gallery-cover/'))) {
+    const sep = out.includes('?') ? '&' : '?'
+    return out + sep + 'token=' + token
+  }
+  return out
 }
 
 /**

@@ -1783,6 +1783,12 @@ STATUS_DRAFT = 'draft'
 STATUS_PUBLISHED = 'published'
 POST_STATUSES = (STATUS_DRAFT, STATUS_PUBLISHED)
 
+# 帖子引用里「内联图片 URL 列表」的上限。前端只在页数 ≤ 这个数时才把它展开成
+# 多图预览（Posts.vue 的 flatMediaGrid），多发的条目前端根本不看 —— 而图集可达
+# 数百页，全量内联会把 /api/posts 拖成 1 秒级（实测最大一条 58 条）。
+# 与 Posts.vue 的 MAX_CARD_IMAGES 保持一致。
+POST_INLINE_MAX_IMAGES = 9
+
 
 class Post(db.Model):
     """帖子：通过资源索引表自由引用多个资源（视频 / 图片集 / 文本等）并编排顺序。
@@ -1817,7 +1823,16 @@ class Post(db.Model):
     refs = db.relationship('PostRef', back_populates='post',
                             cascade='all, delete-orphan', order_by='PostRef.position')
 
-    def to_dict(self, resolve=True):
+    def to_dict(self, resolve=True, inline_images=None):
+        """转换为字典。
+
+        inline_images：引用里「内联图片 URL 列表」（entry['images']）的条数上限。
+          * None（默认）—— 不限，保持既有行为：**详情页**需要完整列表（帖子专属图集
+            没有独立阅读页，就靠它内联渲染全部图片）。
+          * 数字 —— 只发这么多条：**列表页**只用得上网格预览的那几张
+            （前端仅在页数 ≤ POST_INLINE_MAX_IMAGES 时展开），
+            全量内联会把响应拖到 1 秒级、载荷被撑大。
+        """
         d = {
             'id': self.id,
             'title': self.title,
@@ -1831,6 +1846,7 @@ class Post(db.Model):
         }
         if resolve:
             items = []
+            _inline = inline_images     # None = 全量（详情页）；数字 = 上限（列表页）
             for r in self.refs:
                 entry = {
                     'ref_id': r.id,
@@ -1869,18 +1885,42 @@ class Post(db.Model):
                             # 帖子内嵌引用场景：hidden 资源在帖子中可预览，URL 附加 ?post=1
                             # 统一使用 /resource-file/<rid>/<idx> 格式（与 gallery API 一致），
                             # 避免 /gallery-page/<file_path> 因文件名含方括号/Unicode 等特殊字符导致 404。
-                            entry['images'] = [
-                                f'/resource-file/{ri.id}/{p.page_index}?post=1'
-                                for p in c.pages
-                            ]
+                            #
+                            # 条数受 to_dict(inline_images=…) 控制：**列表页**只发网格预览需要的
+                            # 那几张（前端仅在「页数 ≤ 9」时才展开，多发的它根本不看），**详情页**
+                            # 传 None 保持全量。此前一律 `for p in c.pages` 全量内联，顺带把整本
+                            # 图集的 page 行都加载出来 —— 图集可达数百页，这是 /api/posts 要 1 秒、
+                            # 载荷被撑大的原因之一。
+                            # 页数用 COUNT 而不是 `c.page_count` 列：该列是冗余列，目录变动而未
+                            # 重扫时会偏大（见 gallery_api 的说明），拿它判断会漏掉多图预览。
+                            _cnt = GalleryPage.query.filter_by(gallery_id=c.id).count()
+                            entry['page_count'] = _cnt
+                            if _inline is None:
+                                entry['images'] = [
+                                    f'/resource-file/{ri.id}/{p.page_index}?post=1'
+                                    for p in GalleryPage.query
+                                    .filter_by(gallery_id=c.id)
+                                    .order_by(GalleryPage.page_index).all()
+                                ]
+                            elif 0 < _cnt <= _inline:
+                                entry['images'] = [
+                                    f'/resource-file/{ri.id}/{p.page_index}?post=1'
+                                    for p in GalleryPage.query
+                                    .filter_by(gallery_id=c.id)
+                                    .order_by(GalleryPage.page_index)
+                                    .limit(_inline).all()
+                                ]
                         else:
                             # 帖子专属图集（仅 post 模式、未建 Gallery 实体）：
                             # 直接按资源索引目录提供图片，列表与详情页可内联渲染
                             entry['presentation'] = ri.presentation()
-                            entry['images'] = [
-                                f'/resource-file/{ri.id}/{i}?post=1'
-                                for i in range(len(_gallery_folder_image_list(ri)))
-                            ]
+                            _files = _gallery_folder_image_list(ri)
+                            entry['page_count'] = len(_files)   # 详情页要显示真实页数
+                            if _inline is None or (0 < len(_files) <= _inline):
+                                entry['images'] = [
+                                    f'/resource-file/{ri.id}/{i}?post=1'
+                                    for i in range(len(_files))
+                                ]
                     elif ri.kind == 'text':
                         t = Text.query.filter_by(resource_index_id=ri.id).first()
                         if t:

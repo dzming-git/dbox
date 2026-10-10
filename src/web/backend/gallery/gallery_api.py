@@ -674,6 +674,32 @@ def _make_img_thumb(fp, w):
             return None
 
 
+def _requested_thumb_width():
+    """从查询串解析 ?w=（0 表示不要缩略图；上限 _IMG_THUMB_MAX_W）。"""
+    try:
+        w = int(request.args.get('w') or 0)
+    except (TypeError, ValueError):
+        w = 0
+    return min(w, _IMG_THUMB_MAX_W) if w > 0 else 0
+
+
+def _send_image(fp, mimetype=None):
+    """发送图片：带 ?w= 且能生成时发缩略图，否则发原图。
+
+    统一两个入口（/resource-file/<rid>/<idx> 与 /gallery-cover/<hash>）的行为，
+    避免「缩略图或原图」这套判断在两处各写一遍、日后漂移。
+    """
+    w = _requested_thumb_width()
+    if w:
+        thumb = _make_img_thumb(fp, w)
+        if thumb:
+            resp = send_file(thumb, mimetype='image/jpeg')
+            # 派生数据，可长缓存：滚动/翻页时不再反复回源（源图变了靠文件名里的 mtime 失效）
+            resp.headers['Cache-Control'] = 'public, max-age=604800'
+            return resp
+    return send_file(fp, mimetype=mimetype or _image_mimetype(fp))
+
+
 @gallery_bp.route('/resource-file/<int:rid>/<int:idx>', methods=['GET'])
 def serve_resource_file(rid, idx):
     try:
@@ -719,20 +745,8 @@ def serve_resource_file(rid, idx):
             abort(403)
         if not os.path.isfile(fp):
             abort(404)
-        # ?w=NNN：给网格/列表用的降采样缩略图。生成失败或没带参数时一律按原图发送，
-        # 保证「图片一定能看到」优先于「省流量」。
-        try:
-            w = int(request.args.get('w') or 0)
-        except (TypeError, ValueError):
-            w = 0
-        if w > 0:
-            thumb = _make_img_thumb(fp, min(w, _IMG_THUMB_MAX_W))
-            if thumb:
-                resp = send_file(thumb, mimetype='image/jpeg')
-                # 派生数据，可长缓存：滚动时不再反复回源（源图变了靠文件名里的 mtime 失效）
-                resp.headers['Cache-Control'] = 'public, max-age=604800'
-                return resp
-        return send_file(fp, mimetype=_image_mimetype(fp))
+        # 带 ?w= 时发降采样缩略图，否则发原图（生成失败一律回退原图：图片能打开优先）
+        return _send_image(fp)
     except HTTPException:
         raise
     except Exception:
@@ -767,7 +781,8 @@ def serve_gallery_cover(gallery_hash):
             abort(404)
         if not c.cover_path or not os.path.isfile(c.cover_path):
             abort(404)
-        return send_file(c.cover_path, mimetype=_image_mimetype(c.cover_path))
+        # 封面同样是原图（第一页），列表/卡片场景可带 ?w= 取降采样版本
+        return _send_image(c.cover_path)
     except HTTPException:
         raise
     except Exception:
