@@ -122,6 +122,27 @@ def ingest_file(library_id, path, app, kind=None, modes=('video',), collection_i
             kind = 'video'
 
     ri_kind = _KIND_TO_RI.get(kind, kind)
+
+    # 不变量：gallery_folder 的 location 必须是一个**文件夹**（见 core/models.ResourceIndex
+    # 的字段说明；_gallery_folder_image_list 也以 os.path.isdir 为前提）。
+    #
+    # 而 pixiv / x 这类插件是**逐个文件**上报的（run.py 的 result: type='image'），
+    # path 是单张页面文件；照原样建索引就会得到「以文件为 location 的 gallery_folder」：
+    #   图集列表里每一条都是一张图的文件名（01.jpg、02.jpg…）、page_count=0、点进去空白，
+    #   而且 hash 退化成 'ri-<resource_index_id>'（Gallery.generate_hash_from_folder
+    #   对文件返回空 → 走 f'ri-{ri.id}' 兜底）。实测库里 428 条图集有 314 条是这样来的。
+    #
+    # 下载落地时已按 group 建了子目录（lib_7/pixiv-<id>/01.jpg），所在目录就是这篇作品的
+    # 图集目录；归一化到目录后，下面「kind == 'gallery'」那一支会走扫描器，
+    # 由它按目录建/更新图集并统计页数（ehentai 传的就是目录，一直是对的）。
+    if ri_kind == 'gallery_folder' and os.path.isfile(path):
+        _dir = os.path.dirname(path)
+        # 护栏：仅当它确实位于**专属子目录**里才归一化。若文件直接躺在库根目录
+        # （插件没带 meta.group），把根目录当图集会把整个库变成一个图集，比原问题更糟。
+        _root = os.path.abspath(_resolve_storage_dir(library_id, app))
+        if os.path.isdir(_dir) and os.path.abspath(_dir) != _root:
+            path = _dir
+            kind = 'gallery'
     modes = [m for m in (modes or ('video',)) if ResourceMode.is_valid(m)]
     # 是否隐藏：隐藏的资源不进视频/图集库列表，仅在帖子流可见（X 下载默认隐藏）
     _hidden = bool(hidden)
