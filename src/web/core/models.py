@@ -646,6 +646,7 @@ class Video(db.Model):
             'is_downloaded': self.is_downloaded,
             'local_path': self.local_path,
             'file_name': self.file_name,
+            'library_id': self.library_id,
             'owner_id': self.owner_id,
             'hidden': bool(self.resource_index.hidden) if self.resource_index else False,
             'tags': [

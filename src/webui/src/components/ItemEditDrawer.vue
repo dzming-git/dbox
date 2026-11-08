@@ -131,20 +131,22 @@ const save = async () => {
   errorMsg.value = ''
   try {
     const libId = form.value.library_id === '' ? null : Number(form.value.library_id)
+    // 未选中资源库时不提交该字段：library_id 置空会让资源不属于任何激活库，从列表中消失
+    const libField = libId === null ? {} : { library_id: libId }
     const hash = props.item.hash
     let savedTags: any[] = []
     if (isVideo.value) {
       await videoApi.updateVideo(hash, {
         title: form.value.title.trim(),
         description: form.value.description,
-        library_id: libId
+        ...libField
       })
       const tagRes: any = await videoApi.setVideoTags(hash, form.value.tags)
       savedTags = tagRes?.tags || form.value.tags.map((p: string) => ({ name: p.split('/').pop(), path: p }))
     } else {
       await galleryApi.updateGallery(hash, {
         title: form.value.title.trim(),
-        library_id: libId
+        ...libField
       })
       const tagRes: any = await galleryApi.setGalleryTags(hash, form.value.tags)
       savedTags = tagRes?.tags || form.value.tags.map((p: string) => ({ name: p.split('/').pop(), path: p }))

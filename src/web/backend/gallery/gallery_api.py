@@ -27,7 +27,7 @@ from core.models import (
 from backend.trash import move_to_trash, purge_trash
 from backend.access import (
     get_allowed_library_ids, guard_location, guard_resource_index,
-    is_gallery_visible, deny_missing,
+    is_gallery_visible, deny_missing, default_library_id,
 )
 from liblog import get_service_logger
 log = get_service_logger('dbox-web')
@@ -982,11 +982,13 @@ def update_gallery_info(gallery_hash):
             c.title = data['title'].strip()
         if 'library_id' in data:
             library_id = data['library_id']
-            if library_id is not None:
-                library = ResourceLibrary.query.get(int(library_id))
-                if not library:
-                    return jsonify({'success': False, 'message': '资源库不存在'}), 400
-            c.library_id = library_id
+            # 资源必须归属激活库才会在列表中可见；未指定时保持原归属
+            if library_id is None:
+                library_id = c.library_id or default_library_id()
+            library = ResourceLibrary.query.get(int(library_id)) if library_id is not None else None
+            if not library:
+                return jsonify({'success': False, 'message': '资源库不存在'}), 400
+            c.library_id = library.id
         db.session.commit()
         return jsonify({'success': True, 'gallery': c.to_dict()})
     except HTTPException:

@@ -829,11 +829,13 @@ def update_video_info(video_hash):
         # 支持修改所属资源库
         if 'library_id' in data:
             library_id = data['library_id']
-            if library_id is not None:
-                library = ResourceLibrary.query.get(int(library_id))
-                if not library:
-                    return jsonify({'success': False, 'message': '资源库不存在'}), 400
-            video.library_id = library_id
+            # 资源必须归属激活库才会在列表中可见；未指定时保持原归属
+            if library_id is None:
+                library_id = video.library_id or default_library_id()
+            library = ResourceLibrary.query.get(int(library_id)) if library_id is not None else None
+            if not library:
+                return jsonify({'success': False, 'message': '资源库不存在'}), 400
+            video.library_id = library.id
 
         db.session.commit()
         log.runtime('INFO', f"更新视频信息: {video.title}")
