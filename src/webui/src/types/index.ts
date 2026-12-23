@@ -3,6 +3,7 @@ export interface Video {
   id: number
   hash: string
   title: string
+  title_customized?: boolean
   file_name?: string
   description?: string
   url: string

@@ -435,9 +435,8 @@ class ResourceLibraryWatcher:
     def _diff_sync(self, targets, mode='full', should_stop=None):
         """对比磁盘与 Video 表，处理新增、重命名、删除。用于初始补齐与轮询。
 
-        title 与 file_name 解耦：已存在视频仅同步 file_name / url / 内容指纹等
-        物理信息，绝不修改 title（标题由管理员在编辑界面维护，可一键“同步文件名”）。
-        仅在新增视频时把 title 初始化为文件名（去扩展名）。
+        未自定义标题的 Video.title 由 file_name 派生，已存在视频只需同步
+        file_name / url / 内容指纹，自定义标题不受影响。
 
         mode:
           'full'   —— 全量枚举磁盘并 diff（原行为，慢，仅小库/数据不一致时使用）
@@ -468,7 +467,7 @@ class ResourceLibraryWatcher:
                         return False
                     disk.update(self._collect_disk_videos(root, lib_id, since_epoch=since))
 
-            # 新增 / 重命名 / 文件名对齐（仅更新物理信息，不动 title）
+            # 新增 / 重命名 / 文件名对齐
             if not verify_only:
                 self._debug('INFO', f'[LibWatcher] diff({mode}) 开始，磁盘文件数 {len(disk)}')
                 for np_norm, (p, lib_id) in disk.items():
@@ -480,8 +479,6 @@ class ResourceLibraryWatcher:
                         if existing:
                             new_name = os.path.basename(p)
                             if existing.file_name != new_name:
-                                # 磁盘文件名已变（软件未运行 / 旧逻辑漏更新）：
-                                # 仅对齐 file_name / url / 内容指纹，不修改 title。
                                 self._reconcile_fields(existing, p, new_name)
                             continue
                         h = Video.generate_hash(p)
@@ -690,10 +687,7 @@ class ResourceLibraryWatcher:
             self._debug('ERROR', f'[LibWatcher] 移入回收站失败 {path}: {e}')
 
     def _reconcile_fields(self, v, path, new_name):
-        """磁盘文件名与 DB 不一致时，仅对齐 file_name / url / 内容指纹等物理信息。
-
-        不修改 title：标题与文件名解耦，由管理员在编辑界面维护（可一键“同步文件名”）。
-        """
+        """对齐 file_name / url / 内容指纹；未自定义标题时 title 自动跟随新文件名。"""
         try:
             from core.models import db, Video
             v.file_name = new_name
@@ -719,7 +713,6 @@ class ResourceLibraryWatcher:
                 v = Video.query.join(ResourceIndex).filter(ResourceIndex.location == src).first()
                 if v:
                     new_name = os.path.basename(dest)
-                    # 仅更新路径等物理信息，不修改 title（标题与文件名解耦）。
                     v.local_path = dest
                     v.file_name = new_name
                     v.url = f'/local_video/{quote(dest.replace(chr(92), "/"), safe=":/")}'

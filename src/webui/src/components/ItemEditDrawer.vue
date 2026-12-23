@@ -24,7 +24,8 @@ const form = ref({
   title: '',
   description: '',
   library_id: '' as string,
-  tags: [] as string[]
+  tags: [] as string[],
+  follow_filename: false
 })
 const saving = ref(false)
 const errorMsg = ref('')
@@ -41,7 +42,8 @@ watch(
         library_id: it.library_id != null ? String(it.library_id) : '',
         tags: (it.tags || [])
           .map((t: any) => (t.path ? t.path : t.name ? '/' + t.name : ''))
-          .filter(Boolean)
+          .filter(Boolean),
+        follow_filename: props.type === 'video' ? !it.title_customized : false
       }
       tagInput.value = ''
       errorMsg.value = ''
@@ -118,11 +120,9 @@ const removeTag = (t: string) => {
 
 const close = () => emit('update:visible', false)
 
-// 把文件名（去扩展名）填入标题，交由管理员确认后点“保存”生效
-const syncFromFilename = () => {
-  const fn = props.item?.file_name || ''
+const titleFromFilename = (fn: string) => {
   const dot = fn.lastIndexOf('.')
-  form.value.title = dot > 0 ? fn.slice(0, dot) : fn
+  return dot > 0 ? fn.slice(0, dot) : fn
 }
 
 const save = async () => {
@@ -134,10 +134,12 @@ const save = async () => {
     // 未选中资源库时不提交该字段：library_id 置空会让资源不属于任何激活库，从列表中消失
     const libField = libId === null ? {} : { library_id: libId }
     const hash = props.item.hash
+    const savedTitle = isVideo.value && form.value.follow_filename
+      ? '' : form.value.title.trim()
     let savedTags: any[] = []
     if (isVideo.value) {
       await videoApi.updateVideo(hash, {
-        title: form.value.title.trim(),
+        title: savedTitle,
         description: form.value.description,
         ...libField
       })
@@ -145,7 +147,7 @@ const save = async () => {
       savedTags = tagRes?.tags || form.value.tags.map((p: string) => ({ name: p.split('/').pop(), path: p }))
     } else {
       await galleryApi.updateGallery(hash, {
-        title: form.value.title.trim(),
+        title: savedTitle,
         ...libField
       })
       const tagRes: any = await galleryApi.setGalleryTags(hash, form.value.tags)
@@ -153,7 +155,9 @@ const save = async () => {
     }
     const updated = {
       ...props.item,
-      title: form.value.title.trim(),
+      title: isVideo.value && form.value.follow_filename
+        ? titleFromFilename(props.item.file_name || '') : savedTitle,
+      title_customized: isVideo.value ? !form.value.follow_filename : props.item.title_customized,
       description: form.value.description,
       library_id: libId,
       tags: savedTags
@@ -181,8 +185,17 @@ const save = async () => {
           <label class="field">
             <span class="field-label">标题</span>
             <div class="title-input-row">
-              <input v-model="form.title" class="field-input" type="text" placeholder="标题" />
-              <button v-if="isVideo" type="button" class="sync-filename-btn" title="用文件名填充标题" @click="syncFromFilename">↺ 同步文件名</button>
+              <input
+                v-model="form.title"
+                class="field-input"
+                type="text"
+                placeholder="标题"
+                :disabled="isVideo && form.follow_filename"
+              />
+              <label v-if="isVideo" class="follow-filename-toggle" title="标题自动跟随磁盘当前文件名">
+                <input v-model="form.follow_filename" type="checkbox" />
+                <span>跟随文件名</span>
+              </label>
             </div>
           </label>
 
@@ -369,23 +382,25 @@ const save = async () => {
   align-items: center;
 }
 
-.sync-filename-btn {
+.follow-filename-toggle {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 40px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 1px solid var(--accent-border);
   border-radius: 8px;
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 13px;
-  cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s;
+  cursor: pointer;
 }
 
-.sync-filename-btn:hover {
-  background: var(--accent);
-  color: var(--text-on-accent);
+.follow-filename-toggle input {
+  accent-color: var(--accent);
+  margin: 0;
 }
 .field-textarea {
   padding: 10px 12px;

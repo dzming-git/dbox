@@ -116,6 +116,7 @@ const resourceLibraryFilter = ref<number | ''>('')  // 当前筛选的资源库I
 const selectedVideos = ref<string[]>([])
 const editingVideo = ref<any>(null)
 const editingVideoTags = ref<string>('')  // 标签输入（用 "/" 分隔）
+const editingVideoFollowFilename = ref(false)
 const showVideoEditModal = ref(false)
 // 排序选项（不使用推荐）
 const sortOptions = [
@@ -749,6 +750,7 @@ const resourceLoading = ref(false)
 // 是否显示已隐藏的资源（隐藏属性位于公共层 resource_index.hidden）
 const showHiddenResources = ref(true)
 const editingResource = ref<any>(null)
+const editingResourceFollowFilename = ref(false)
 const showResourceEditModal = ref(false)
 const RESOURCE_PAGE_SIZE = 20
 
@@ -840,6 +842,7 @@ const fetchResources = async (resetPage = true) => {
 const editResource = (item: any) => {
   // 帖子/文本需先拉取完整内容用于编辑
   const r = { ...item }
+  editingResourceFollowFilename.value = item.type === 'video' && !item.title_customized
   if (item.type === 'post' || item.type === 'text') {
     api.get(`/api/${item.type === 'post' ? 'posts' : 'texts'}/${item.id}`)
       .then((res: any) => {
@@ -905,7 +908,10 @@ const saveResourceEdit = async () => {
   const r = editingResource.value
   if (!r) return
   try {
-    const payload: any = { title: r.title }
+    const payload: any = {
+      title: r.type === 'video' && editingResourceFollowFilename.value ? '' : r.title,
+      ...(r.type === 'video' ? { title_customized: !editingResourceFollowFilename.value } : {})
+    }
     if (r.type === 'post') payload.content = r.content
     if (r.type === 'text') { payload.summary = r.summary; payload.body = r.body }
     const res = await api.put(`/api/admin/resources/${r.type}/${r.id}`, payload) as any
@@ -1736,6 +1742,7 @@ const confirmServiceControl = () => {
 // 编辑视频
 const editVideo = async (video: any) => {
   editingVideo.value = { ...video }
+  editingVideoFollowFilename.value = !video.title_customized
   // 加载当前视频的标签
   try {
     const res = await api.get(`/api/video/${video.hash}`) as any
@@ -1757,7 +1764,7 @@ const saveVideoEdit = async () => {
   try {
     // 先保存基本信息
     const res = await api.post(`/api/videos/${editingVideo.value.hash}/update`, {
-      title: editingVideo.value.title,
+      title: editingVideoFollowFilename.value ? '' : editingVideo.value.title,
       description: editingVideo.value.description
     }) as any
     
@@ -3440,7 +3447,11 @@ onUnmounted(() => {
       <div class="modal-body" v-if="editingVideo">
         <div class="form-group">
           <label>标题</label>
-          <input v-model="editingVideo.title" type="text" />
+          <input v-model="editingVideo.title" type="text" :disabled="editingVideoFollowFilename" />
+          <label class="form-checkbox">
+            <input v-model="editingVideoFollowFilename" type="checkbox" />
+            <span>跟随文件名（自动随磁盘文件名变化）</span>
+          </label>
         </div>
         <div class="form-group">
           <label>描述</label>
@@ -3467,7 +3478,15 @@ onUnmounted(() => {
       <div class="modal-body" v-if="editingResource">
         <div class="form-group">
           <label>标题</label>
-          <input v-model="editingResource.title" class="form-input" />
+          <input
+            v-model="editingResource.title"
+            class="form-input"
+            :disabled="editingResourceFollowFilename"
+          />
+          <label v-if="editingResource.type === 'video'" class="form-checkbox">
+            <input v-model="editingResourceFollowFilename" type="checkbox" />
+            <span>跟随文件名（自动随磁盘文件名变化）</span>
+          </label>
         </div>
         <div class="form-group" v-if="editingResource.type === 'post'">
           <label>正文</label>
@@ -5435,6 +5454,16 @@ input:checked + .slider:before {
   margin-top: 6px;
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+.form-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .modal-info {

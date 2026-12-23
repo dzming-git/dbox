@@ -3,6 +3,8 @@ import re
 import os
 import urllib.parse
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy import and_, case, func
 from datetime import datetime
 import hashlib
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -390,10 +392,9 @@ def ensure_mode_enrichment(ri, mode):
     if mode == ResourceMode.VIDEO:
         if not Video.query.filter_by(resource_index_id=ri.id).first():
             meta = ri.get_meta()
-            title = meta.get('title') or ri._basename() or '未命名视频'
             v = Video(resource_index_id=ri.id, library_id=ri.library_id,
                       file_name=ri._basename(), hash=ri.hash or ri.location or f'ri-{ri.id}',
-                      title=title, url=ri.location or '', duration=meta.get('duration'))
+                      url=ri.location or '', duration=meta.get('duration'))
             db.session.add(v)
     elif mode == ResourceMode.GALLERY:
         if not Gallery.query.filter_by(resource_index_id=ri.id).first():
@@ -548,7 +549,8 @@ class Video(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     hash = db.Column(db.String(64), unique=True, nullable=False, index=True)  # 视频唯一标识符
-    title = db.Column(db.String(200), nullable=False)
+    title_customized = db.Column(db.Boolean, default=False, nullable=False)  # 用户是否自定义过标题
+    custom_title = db.Column('title', db.String(200), nullable=False, default='')  # 仅存自定义标题；未自定义时为空
     description = db.Column(db.Text)
     url = db.Column(db.String(500), nullable=False)  # 视频URL
     thumbnail = db.Column(db.String(500))  # 视频缩略图URL
@@ -581,6 +583,28 @@ class Video(db.Model):
 
     file_name = db.Column(db.String(500))  # 文件名（仅作为属性，绝不作为视频唯一标识/key）
     library_id = db.Column(db.Integer, db.ForeignKey('resource_libraries.id'))  # 所属资源库，NULL表示主数据库
+
+    @hybrid_property
+    def title(self):
+        if self.title_customized and self.custom_title:
+            return self.custom_title
+        name = self.file_name
+        if not name and self.local_path:
+            name = os.path.basename(self.local_path)
+        stem = os.path.splitext(name)[0] if name else ''
+        return stem or self.custom_title or '未命名视频'
+
+    @title.setter
+    def title(self, value):
+        self.custom_title = (value or '').strip()
+        self.title_customized = bool(self.custom_title)
+
+    @title.expression
+    def title(cls):
+        return case(
+            (and_(cls.title_customized == True, cls.custom_title != ''), cls.custom_title),  # noqa: E712
+            else_=func.coalesce(cls.file_name, ''),
+        )
     owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)  # 上传者/资源归属者，NULL 表示历史资源
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -630,6 +654,7 @@ class Video(db.Model):
             'hash': self.hash,
             'resource_index_id': self.resource_index_id,
             'title': self.title,
+            'title_customized': bool(self.title_customized),
             'description': self.description,
             'url': f'/api/videos/{self.id}/play',
             'thumbnail': self.cover_url,
@@ -2663,6 +2688,18 @@ def migrate_watch_later_deleted_at():
                 print('[MIGRATE] watch_later.deleted_at 已新增')
     except Exception as e:
         print(f'[WARN] watch_later.deleted_at 迁移跳过: {e}')
+
+
+def migrate_video_title_follow_filename():
+    """存量视频统一置为「未自定义标题」，展示标题跟随当前磁盘文件名。"""
+    with db.engine.connect() as conn:
+        cols = [r[1] for r in conn.execute(
+            db.text("PRAGMA table_info(videos)")).fetchall()]
+        if 'title_customized' not in cols:
+            conn.execute(db.text(
+                "ALTER TABLE videos ADD COLUMN title_customized BOOLEAN NOT NULL DEFAULT 0"))
+        conn.execute(db.text("UPDATE videos SET title = '', title_customized = 0"))
+        conn.commit()
 
 
 def migrate_tag_qualifiers():

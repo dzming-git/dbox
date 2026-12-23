@@ -82,7 +82,7 @@ from core.models import db, Video, Tag, VideoTag, UserInteraction, UserPreferenc
 from core.models import FavoriteCollection, CollectionVideo, Gallery
 from core.models import ResourceLibrary, LibraryPermission, LibraryUserGroup, LibraryUserGroupMember, LibraryAuditLog
 from core.models import ResourceIndex, Post, PostRef, ResourceMode, ResourceModeMembership, Collection, Text, set_resource_modes as apply_resource_modes, User, parse_post_content_tokens
-from core.models import migrate_collection_videos_schema, migrate_owner_columns, migrate_video_libraries_rename, migrate_trash_columns, migrate_tag_qualifiers, migrate_resource_index, migrate_post_title_nullable, migrate_post_source_columns, migrate_post_group_key, migrate_post_status, _migrate_gallery_playlists_col, migrate_main_library, migrate_watch_later_deleted_at, migrate_app_settings_to_user_state
+from core.models import migrate_collection_videos_schema, migrate_owner_columns, migrate_video_libraries_rename, migrate_trash_columns, migrate_tag_qualifiers, migrate_resource_index, migrate_post_title_nullable, migrate_post_source_columns, migrate_post_group_key, migrate_post_status, _migrate_gallery_playlists_col, migrate_main_library, migrate_watch_later_deleted_at, migrate_app_settings_to_user_state, migrate_video_title_follow_filename
 from auth_service import AuthService, init_root_user
 
 # 导入资源管理模块的数据库操作（用于库 ID 映射）
@@ -128,6 +128,7 @@ with app.app_context():
         ('trash_columns', migrate_trash_columns),
         ('watch_later_deleted_at', migrate_watch_later_deleted_at),
         ('create_all', db.create_all),
+        ('video_title_follow_filename', migrate_video_title_follow_filename),
         # 新表（user_notifications / subscriptions）随模型加入，但原始 create_all
         # 步骤早已执行并记录为成功，后续启动会被跳过。用唯一名字的步骤重跑一次
         # db.create_all（幂等），确保新表在已部署实例上也建立。

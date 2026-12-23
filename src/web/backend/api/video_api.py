@@ -821,7 +821,9 @@ def update_video_info(video_hash):
         video = Video.query.filter_by(hash=video_hash).first_or_404()
         data = request.get_json()
         
-        if 'title' in data:
+        if data.get('title_customized') is False:
+            video.title = ''
+        elif 'title' in data:
             video.title = data['title'].strip()
         if 'description' in data:
             video.description = data.get('description', '').strip()
@@ -877,7 +879,8 @@ def upload_video():
         upload_task_id = None
 
         # 获取表单数据
-        title = request.form.get('title', '').strip() or os.path.splitext(file.filename)[0]
+        custom_title = request.form.get('title', '').strip() or None
+        title = custom_title or os.path.splitext(file.filename)[0]
         description = request.form.get('description', '').strip()
         library_id = request.form.get('library_id')
 
@@ -1004,7 +1007,7 @@ def upload_video():
         from backend.resource_ingest import ingest_video_file
         video = ingest_video_file(
             file_path, library_id,
-            title=title,
+            custom_title=custom_title,
             description=description,
             file_size=file_size,
             duration=extract_mp4_duration(file_path),
@@ -1280,12 +1283,10 @@ def scan_videos():
                         if Video.query.filter_by(hash=video_hash).first():
                             continue
                         
-                        title = os.path.splitext(f)[0]
                         # 收敛到唯一入库服务：索引 + 实体 + 归属行同一事务
                         from backend.resource_ingest import ingest_video_file
                         ingest_video_file(
                             video_path, None,
-                            title=title,
                             owner_id=root_id,
                             tags=runtime.app_config.get('default_tags', []),
                         )

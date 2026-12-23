@@ -966,7 +966,7 @@ def import_videos():
                         db.session.flush()
                 
                 # 获取视频信息
-                title = video_data.get('title', os.path.splitext(os.path.basename(video_path))[0])
+                custom_title = video_data.get('title') or None
                 description = video_data.get('description', f'本地视频: {os.path.basename(video_path)}')
                 file_size = os.path.getsize(video_path)
                 
@@ -974,7 +974,7 @@ def import_videos():
                 from backend.resource_ingest import ingest_video_file
                 ingest_video_file(
                     video_path, library_id,   # 绑定到指定的资源库
-                    title=title,
+                    custom_title=custom_title,
                     description=description,
                     file_size=file_size,
                     priority=0,
@@ -1464,6 +1464,7 @@ def admin_list_resources():
                     file_size = None
             items.append({
                 'type': 'video', 'id': v.hash, 'title': v.title,
+                'title_customized': bool(getattr(v, 'title_customized', False)),
                 'resource_index_id': ri.id if ri else None,
                 'hidden': bool(ri.hidden) if ri else False,
                 'library_id': v.library_id, 'cover': v.thumbnail,
@@ -1561,7 +1562,9 @@ def admin_update_resource(rtype, rid):
             obj = Video.query.filter_by(hash=rid).first()
             if not obj:
                 return jsonify({'success': False, 'message': '视频不存在'}), 404
-            if 'title' in data:
+            if data.get('title_customized') is False:
+                obj.title = ''
+            elif 'title' in data:
                 obj.title = data['title']
         elif rtype == 'gallery':
             obj = Gallery.query.filter_by(hash=rid).first()

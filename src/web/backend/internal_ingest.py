@@ -177,7 +177,7 @@ def ingest_file(library_id, path, app, kind=None, modes=('video',), collection_i
                 if not v:
                     vhash = Video.generate_hash(path)
                     v = Video(
-                        title=os.path.basename(path),
+                        file_name=os.path.basename(path),
                         url=f'/local_video/{quote(os.path.abspath(path))}',
                         hash=vhash,
                         local_path=path,

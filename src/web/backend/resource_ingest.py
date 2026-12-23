@@ -50,7 +50,7 @@ def _apply_tags(video, tags):
 
 
 def ingest_video_file(path, library_id, *, modes=('video',), meta=None,
-                      title=None, description=None, owner_id=None, user_id=None,
+                      custom_title=None, description=None, owner_id=None, user_id=None,
                       tags=None, priority=None, duration=None, file_size=None,
                       is_downloaded=True, hidden=False, collection_id=None):
     """把一个本地视频文件登记进资源库（索引 + 实体 + 归属，同一事务）。
@@ -76,7 +76,7 @@ def ingest_video_file(path, library_id, *, modes=('video',), meta=None,
     if is_new:
         video = Video(
             hash=vhash,
-            title=title or os.path.splitext(base)[0],
+            title=custom_title,
             description=description or f'本地视频: {base}',
             url=f'/local_video/{quote(path.replace(chr(92), "/"), safe=":/")}',
             thumbnail=f'/thumbnail/{vhash}',
@@ -98,9 +98,9 @@ def ingest_video_file(path, library_id, *, modes=('video',), meta=None,
         video.priority = priority
     if owner_id is not None:
         video.owner_id = owner_id
-    # 标题与文件名解耦：已有条目不因文件名变化而改标题，除非调用方显式给了标题
-    if title:
-        video.title = title
+    # 未自定义标题时展示名由 file_name 派生；仅显式传入的自定义标题才写入
+    if custom_title:
+        video.title = custom_title
     if description and is_new:
         video.description = description
     video.url = f'/local_video/{quote(path.replace(chr(92), "/"), safe=":/")}'
